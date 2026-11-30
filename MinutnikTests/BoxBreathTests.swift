@@ -24,7 +24,7 @@ final class BoxBreathTests: XCTestCase {
 
     func testCueOnPhaseStartEveryBreathStageAndCountdownOnly() {
         let beat = { (step: Int, remaining: TimeInterval) in
-            HapticBeat.at(step: step, kind: .relaxation, remaining: remaining, duration: 50)
+            HapticBeat.at(step: step, breathes: true, remaining: remaining, duration: 50)
         }
         XCTAssertEqual(HapticBeat.cue(from: beat(1, 46.1), to: beat(1, 45.9)), .breath)
         XCTAssertNil(HapticBeat.cue(from: beat(1, 46.9), to: beat(1, 46.1)))
@@ -33,9 +33,18 @@ final class BoxBreathTests: XCTestCase {
         XCTAssertEqual(HapticBeat.cue(from: nil, to: beat(0, 50)), .phaseStarted)
         XCTAssertNil(HapticBeat.cue(from: beat(1, 20), to: nil))
         XCTAssertNil(HapticBeat.cue(from: beat(1, 20), to: beat(1, 20)))
-        let tension = { (remaining: TimeInterval) in HapticBeat.at(step: 0, kind: .tension, remaining: remaining, duration: 10) }
+        let tension = { (remaining: TimeInterval) in HapticBeat.at(step: 0, breathes: false, remaining: remaining, duration: 10) }
         XCTAssertNil(HapticBeat.cue(from: tension(6), to: tension(5)))
         XCTAssertEqual(HapticBeat.cue(from: tension(3.1), to: tension(2.9)), .countdown)
         XCTAssertEqual(HapticBeat.cue(from: tension(1.1), to: tension(0.9)), .countdown)
+    }
+
+    func testNoCountdownBeforePreviewOnlyBreathStages() {
+        let relaxation = { (remaining: TimeInterval) in
+            HapticBeat.at(step: 1, breathes: true, countsDown: false, remaining: remaining, duration: 50)
+        }
+        XCTAssertNil(HapticBeat.cue(from: relaxation(3.1), to: relaxation(2.9)))
+        XCTAssertEqual(HapticBeat.cue(from: relaxation(2.1), to: relaxation(1.9)), .breath)
+        XCTAssertNil(HapticBeat.cue(from: relaxation(1.1), to: relaxation(0.9)))
     }
 }

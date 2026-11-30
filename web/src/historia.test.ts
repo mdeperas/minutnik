@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Krok } from './odtwarzacz';
 import { Historia, dataIso, dekodujHistorie, wynikSesji, kodujHistorie, opisWpisu, type Magazyn, type Wpis } from './historia';
 
 const wpis = (setName: string, completed = true): Wpis => ({
@@ -54,17 +55,26 @@ describe('format historii', () => {
 });
 
 describe('wynikSesji', () => {
+	const fazy = (ile: number): Krok[] => Array.from({ length: ile }, (_, faza) => ({ grupa: 0, faza, nazwa: 'Faza', czasMs: 1_000 }));
+	const zPodgladem: Krok[] = [...fazy(2), { grupa: 1, faza: null, nazwa: 'Następne', czasMs: 5_000 }, { grupa: 1, faza: 0, nazwa: 'Faza', czasMs: 1_000 }];
+
 	it('bez końca i przerwania nie ma wpisu', () => {
-		expect(wynikSesji([{ rodzaj: 'faza', krok: 1, o: 0 }], 0, 4)).toBeUndefined();
+		expect(wynikSesji([{ rodzaj: 'faza', krok: 1, o: 0 }], 0, fazy(4))).toBeUndefined();
 	});
 
-	it('koniec liczy wszystkie fazy', () => {
-		expect(wynikSesji([{ rodzaj: 'koniec', o: 0 }], 2, 4)).toEqual({ ukonczona: true, fazy: 4 });
+	it('koniec liczy wszystkie fazy, bez podglądów', () => {
+		expect(wynikSesji([{ rodzaj: 'koniec', o: 0 }], 2, fazy(4))).toEqual({ ukonczona: true, fazy: 4 });
+		expect(wynikSesji([{ rodzaj: 'koniec', o: 0 }], 2, zPodgladem)).toEqual({ ukonczona: true, fazy: 3 });
 	});
 
 	it('przerwanie liczy fazy przed bieżącą, także po nadrobieniu', () => {
-		expect(wynikSesji([{ rodzaj: 'przerwana', o: 0 }], 2, 4)).toEqual({ ukonczona: false, fazy: 2 });
-		expect(wynikSesji([{ rodzaj: 'faza', krok: 3, o: 0 }, { rodzaj: 'przerwana', o: 0 }], 2, 4)).toEqual({ ukonczona: false, fazy: 3 });
+		expect(wynikSesji([{ rodzaj: 'przerwana', o: 0 }], 2, fazy(4))).toEqual({ ukonczona: false, fazy: 2 });
+		expect(wynikSesji([{ rodzaj: 'faza', krok: 3, o: 0 }, { rodzaj: 'przerwana', o: 0 }], 2, fazy(4))).toEqual({ ukonczona: false, fazy: 3 });
+	});
+
+	it('przerwanie w podglądzie albo po nim nie liczy podglądu jako fazy', () => {
+		expect(wynikSesji([{ rodzaj: 'przerwana', o: 0 }], 2, zPodgladem)).toEqual({ ukonczona: false, fazy: 2 });
+		expect(wynikSesji([{ rodzaj: 'przerwana', o: 0 }], 3, zPodgladem)).toEqual({ ukonczona: false, fazy: 2 });
 	});
 });
 

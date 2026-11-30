@@ -1,7 +1,7 @@
 import type { Stan } from './odtwarzacz';
 
 export interface WidokSesji {
-	przyciski: { start: boolean; pauza: boolean; wznow: boolean; pomin: boolean; przerwij: boolean; koniec: boolean; wroc: boolean };
+	przyciski: { start: boolean; pauza: boolean; wznow: boolean; przerwij: boolean; koniec: boolean; wroc: boolean };
 	krok: number | undefined;
 	napisKonca: string | undefined;
 }
@@ -15,7 +15,6 @@ export function widokSesji(stan: Stan): WidokSesji {
 			start: gotowy,
 			pauza: stan.rodzaj === 'trwa',
 			wznow: stan.rodzaj === 'pauza',
-			pomin: wTrakcie,
 			przerwij: wTrakcie,
 			koniec: napisKonca !== undefined,
 			wroc: gotowy

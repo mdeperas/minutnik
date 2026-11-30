@@ -27,22 +27,8 @@ final class PhaseLookTests: XCTestCase {
         XCTAssertEqual(PhaseLook(phaseName: "x", remaining: 75, duration: 90, reduceMotion: false).digits, "1:15")
     }
 
-    func testColorsMatchWebTimerPerPhase() {
-        XCTAssertEqual(PhaseKind.tension.ringColor.hex, 0x5AD4ED)
-        XCTAssertEqual(PhaseKind.tension.labelColor.hex, 0xB1EFFB)
-        XCTAssertEqual(PhaseKind.relaxation.ringColor.hex, 0x8FBFA3)
-        XCTAssertEqual(PhaseKind.relaxation.labelColor.hex, 0x8FBFA3)
-        XCTAssertEqual(PhaseLook.background.hex, 0x17181C)
-    }
-
     func testOnlyInstructionsOfCurrentPhaseAreHighlighted() {
         XCTAssertEqual(["Napnij", "Uwaga", "Jak"].map(PhaseKind.tension.highlights), [true, false, false])
         XCTAssertEqual(["Puść", "Poczuj", "Jak"].map(PhaseKind.relaxation.highlights), [true, true, false])
-    }
-}
-
-private extension LookColor {
-    var hex: UInt32 {
-        [red, green, blue].reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
     }
 }

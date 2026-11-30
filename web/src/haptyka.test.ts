@@ -25,6 +25,13 @@ describe('haptyka', () => {
 		expect(wibracjaPomiedzy(w(0, 8_100), w(0, 7_900), kroki)).toBeUndefined();
 	});
 
+	it('podgląd grupy nie oddycha, ale odlicza do startu; przed podglądem bez odliczania', () => {
+		const zPodgladem: Krok[] = [...kroki, { grupa: 1, faza: null, nazwa: 'Następne', czasMs: 10_000 }, krok('Napinanie', 10_000)];
+		expect(wibracjaPomiedzy(w(2, 6_100), w(2, 5_900), zPodgladem)).toBeUndefined();
+		expect(wibracjaPomiedzy(w(2, 3_100), w(2, 2_900), zPodgladem)).toBe('tik');
+		expect(wibracjaPomiedzy(w(1, 3_100), w(1, 2_900), zPodgladem)).toBeUndefined();
+	});
+
 	it('zmiana kroku, koniec fazy i brak chwili nie stukają', () => {
 		expect(wibracjaPomiedzy(w(0, 100), w(1, 49_900), kroki)).toBeUndefined();
 		expect(wibracjaPomiedzy(w(1, 100), w(1, 0), kroki)).toBeUndefined();

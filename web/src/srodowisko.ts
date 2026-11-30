@@ -38,6 +38,7 @@ export interface Srodowisko {
 	data(): Date;
 	magazynHistorii: Magazyn;
 	magazynMuzyki: Magazyn;
+	magazynWygladu: Magazyn;
 	udostepnij(plik: File): Promise<void>;
 	zainstalowana(): boolean;
 	poNowejWersji(akcja: () => void): void;
@@ -63,6 +64,7 @@ type Ton = [hz: number, sekundy: number, opoznienie: number];
 const tony: Record<Sygnal, Ton[]> = {
 	napinanie: [[660, 0.35, 0], [880, 0.45, 0.18]],
 	rozluznienie: [[660, 0.35, 0], [440, 0.6, 0.18]],
+	podglad: [[523, 0.3, 0]],
 	odliczanie: [[990, 0.12, 0]],
 	koniec: [[523, 0.4, 0], [659, 0.4, 0.2], [784, 0.8, 0.4]]
 };
@@ -256,6 +258,7 @@ export function srodowiskoPrzegladarki(podrobki: Podrobki = {}): Srodowisko {
 		data: () => new Date(),
 		magazynHistorii: magazynLocalStorage(kluczHistorii),
 		magazynMuzyki: magazynLocalStorage('minutnik.muzyka'),
+		magazynWygladu: magazynLocalStorage('minutnik.wyglad'),
 		udostepnij: udostepnijLubPobierz,
 		zainstalowana,
 		poNowejWersji: obserwujNoweWersje

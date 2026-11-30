@@ -9,6 +9,7 @@ import tekstOCwiczeniu from '../o-cwiczeniu-publiczne.json';
 import { dekodujTekst } from './oCwiczeniu';
 import { polaczCzytanie, wypelnijCzytanie } from './ekranCzytania';
 import { nazwySciezek, odczytajSciezke, sciezki } from './muzyka';
+import { nazwyPalet, odczytajPalete, palety, type Paleta } from './wyglad';
 
 const srodowisko = srodowiskoPrzegladarki(window.__minutnikPodrobki);
 const listaEkran = document.querySelector<HTMLElement>('#lista-ekran')!;
@@ -29,23 +30,45 @@ try {
 	otworzCzytanie.hidden = true;
 }
 
-let sciezka = odczytajSciezke(srodowisko.magazynMuzyki.wczytaj());
-const wyborMuzyki = listaEkran.querySelector<HTMLElement>('.muzyka-wybor')!;
-const przyciskiMuzyki = sciezki.map((s) => {
-	const przycisk = document.createElement('button');
-	przycisk.type = 'button';
-	przycisk.textContent = nazwySciezek[s];
-	przycisk.addEventListener('click', () => {
-		sciezka = s;
-		srodowisko.magazynMuzyki.zapisz(s);
-
-		pokazWyborMuzyki();
+function wybor<T extends string>(grupa: HTMLElement, opcje: readonly T[], nazwy: Record<T, string>, poczatkowa: T, poWyborze: (wartosc: T) => void) {
+	let wybrana = poczatkowa;
+	const przyciski = opcje.map((opcja) => {
+		const przycisk = document.createElement('button');
+		przycisk.type = 'button';
+		przycisk.textContent = nazwy[opcja];
+		przycisk.addEventListener('click', () => {
+			wybrana = opcja;
+			poWyborze(opcja);
+			pokaz();
+		});
+		grupa.append(przycisk);
+		return przycisk;
 	});
-	wyborMuzyki.append(przycisk);
-	return przycisk;
+	const pokaz = () => przyciski.forEach((p, i) => p.setAttribute('aria-pressed', String(opcje[i] === wybrana)));
+	pokaz();
+}
+
+let sciezka = odczytajSciezke(srodowisko.magazynMuzyki.wczytaj());
+wybor(listaEkran.querySelector<HTMLElement>('.muzyka-wybor')!, sciezki, nazwySciezek, sciezka, (s) => {
+	sciezka = s;
+	srodowisko.magazynMuzyki.zapisz(s);
 });
-const pokazWyborMuzyki = () => przyciskiMuzyki.forEach((p, i) => p.setAttribute('aria-pressed', String(sciezki[i] === sciezka)));
-pokazWyborMuzyki();
+
+const kolorPaska = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+const pokazPalete = (paleta: Paleta) => {
+	document.documentElement.dataset.paleta = paleta;
+	kolorPaska.content = getComputedStyle(document.documentElement).getPropertyValue('--tlo').trim();
+};
+const paleta = odczytajPalete(srodowisko.magazynWygladu.wczytaj());
+pokazPalete(paleta);
+wybor(listaEkran.querySelector<HTMLElement>('.wyglad-wybor')!, palety, nazwyPalet, paleta, (p) => {
+	srodowisko.magazynWygladu.zapisz(p);
+	pokazPalete(p);
+});
+
+const usypiajNiebo = () => document.documentElement.toggleAttribute('data-uspione', !srodowisko.widoczna());
+srodowisko.poZmianieWidocznosci(usypiajNiebo);
+usypiajNiebo();
 
 try {
 	dekodujKatalog(surowe).forEach((zestaw, indeks) => {
@@ -88,3 +111,7 @@ try {
 	komunikat.textContent = blad instanceof Error ? blad.message : String(blad);
 	lista.replaceWith(komunikat);
 }
+
+const ladowanie = document.querySelector<HTMLElement>('.ladowanie')!;
+ladowanie.classList.add('znika');
+setTimeout(() => ladowanie.remove(), 700);

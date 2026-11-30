@@ -10,7 +10,6 @@ final class SessionModel {
     private(set) var now: Date
     let setName: String
     private let set: ExerciseSet
-    private let phaseNames: [String]
     private let clock: SessionClock
     private let signals: SignalPlayer
     private let notifier: PhaseNotifier
@@ -33,7 +32,6 @@ final class SessionModel {
         self.player = SessionPlayer(set: set)
         self.setName = set.name
         self.set = set
-        self.phaseNames = set.groups.flatMap { $0.phases.map(\.name) }
         self.clock = clock
         self.signals = signals
         self.notifier = notifier
@@ -55,42 +53,58 @@ final class SessionModel {
 
     private var shownStep: Int? { currentStep ?? lastStep }
 
-    var currentPhaseName: String? { currentStep.map { phaseNames[$0] } }
+    var currentPhaseName: String? { currentStep.flatMap(phaseName) }
 
-    var shownPhaseName: String? { shownStep.map { phaseNames[$0] } }
+    var shownPhaseName: String? { shownStep.flatMap(phaseName) }
+
+    var currentPreview: GroupPreview? {
+        guard let step = currentStep, player.steps[step].isPreview else { return nil }
+        return GroupPreview(groupIndex: player.steps[step].groupIndex, in: set)
+    }
+
+    var upcomingGroup: GroupPreview? {
+        currentStep.flatMap(player.upcomingGroup).map { GroupPreview(groupIndex: $0, in: set) }
+    }
 
     var currentGroupPosition: String? {
         shownStep.flatMap { PhaseText.groupPosition(player.steps[$0].groupIndex, in: set) }
     }
 
+    var carousel: GroupCarousel? { currentStep.map { GroupCarousel(steps: player.steps, at: $0) } }
+
     var currentPhaseDuration: TimeInterval? { currentStep.map { player.steps[$0].duration } }
 
     var currentBreath: BoxBreath? {
-        guard let duration = currentPhaseDuration, PhaseKind(phaseName: currentPhaseName ?? "") == .relaxation else { return nil }
+        guard let duration = currentPhaseDuration, let phase = currentPhaseName, PhaseKind(phaseName: phase) == .relaxation else { return nil }
         return BoxBreath(elapsed: duration - remainingInPhase)
     }
 
     var hapticBeat: HapticBeat? {
         guard let step = currentStep, let duration = currentPhaseDuration else { return nil }
-        return HapticBeat.at(step: step, kind: PhaseKind(phaseName: phaseNames[step]), remaining: remainingInPhase, duration: duration)
+        let breathes = phaseName(step).map { PhaseKind(phaseName: $0) == .relaxation } ?? false
+        return HapticBeat.at(step: step, breathes: breathes, countsDown: player.countsDown(beforeLeaving: step), remaining: remainingInPhase, duration: duration)
     }
 
     var currentGroupName: String? { shownStep.map { set.groups[player.steps[$0].groupIndex].name } }
 
+    var currentFigureKind: PhaseKind { currentPhaseName.map(PhaseKind.init) ?? .tension }
+
     var currentFigureName: String? {
-        guard currentStep != nil, let group = currentGroupName, let phase = currentPhaseName else { return nil }
-        return figures?.assetName(group: group, kind: PhaseKind(phaseName: phase))
+        guard currentStep != nil, let group = currentGroupName else { return nil }
+        return figures?.assetName(group: group, kind: currentFigureKind)
     }
 
     var currentInstructions: [PhaseLine] {
         guard let step = shownStep.map({ player.steps[$0] }) else { return [] }
-        return PhaseText.lines(set.groups[step.groupIndex].phases[step.phaseIndex].instructions)
+        return PhaseText.lines(set.groups[step.groupIndex].phases[step.phaseIndex ?? 0].instructions)
     }
 
     func start() { perform(playsNow: true) { $0.start(now: $1) } }
     func pause() { perform { $0.pause(now: $1) } }
     func resume() { perform { $0.resume(now: $1) } }
-    func skip() { perform(playsNow: true) { $0.skip(now: $1) } }
+    func pausePreview() { if currentPreview != nil { pause() } }
+    func goTo(group: Int) { perform(playsNow: true) { $0.goTo(group: group, now: $1) } }
+    func move(_ move: CarouselMove) { if let group = carousel?.target(of: move) { goTo(group: group) } }
     func stop() { perform { $0.stop(now: $1) } }
     func tick() { perform(replans: false) { $0.tick(now: $1) } }
 
@@ -144,10 +158,10 @@ final class SessionModel {
             if !wasRunning { clock.startTicking { [weak self] in self?.tick() } }
         case .finished:
             if playsNow { signals.plan([ScheduledSignal(at: now, signal: .sessionFinished)]) }
-            endSession(phasesDone: player.steps.count)
+            endSession(phasesDone: player.phaseCount)
         case .stopped:
             signals.cancelPlan()
-            endSession(phasesDone: Self.step(of: before) ?? 0)
+            endSession(phasesDone: player.phasesBefore(step: Self.step(of: before) ?? 0))
         case .paused, .ready:
             signals.cancelPlan()
             notifier.cancelAll()
@@ -167,7 +181,7 @@ final class SessionModel {
     private func endSession(phasesDone: Int) {
         if let startedAt {
             history.append(SessionRecord(setName: setName, startedAt: startedAt, endedAt: now,
-                completed: player.state == .finished, phasesDone: phasesDone, phasesTotal: player.steps.count))
+                completed: player.state == .finished, phasesDone: phasesDone, phasesTotal: player.phaseCount))
         }
         startedAt = nil
         if musicTrack != .none {
@@ -201,7 +215,7 @@ final class SessionModel {
     private func upcomingSignals() -> [ScheduledSignal] {
         player.upcomingPhaseEnds().flatMap { end in
             let countdown = Self.countdownSeconds
-                .filter { $0 < player.steps[end.step].duration }
+                .filter { player.countsDown(beforeLeaving: end.step) && $0 < player.steps[end.step].duration }
                 .map { end.at.addingTimeInterval(-$0) }
                 .filter { $0 > now }
                 .map { ScheduledSignal(at: $0, signal: .countdown) }
@@ -209,14 +223,23 @@ final class SessionModel {
         }
     }
 
+    private func phaseName(_ step: Int) -> String? {
+        let current = player.steps[step]
+        return current.phaseIndex.map { set.groups[current.groupIndex].phases[$0].name }
+    }
+
     private func signal(enteringStep step: Int) -> Signal {
-        step < player.steps.count ? .phaseStarted(phaseIndex: player.steps[step].phaseIndex) : .sessionFinished
+        guard step < player.steps.count else { return .sessionFinished }
+        return player.steps[step].phaseIndex.map { .phaseStarted(phaseIndex: $0) } ?? .groupPreview
     }
 
     private func alerts() -> [PhaseAlert] {
-        player.upcomingPhaseEnds().map { end in
+        player.upcomingPhaseEnds().compactMap { end in
+            guard !player.steps[end.step].isPreview else { return nil }
             let next = end.step + 1
-            return PhaseAlert(at: end.at, title: next < phaseNames.count ? phaseNames[next] : Self.finishedTitle)
+            guard next < player.steps.count else { return PhaseAlert(at: end.at, title: Self.finishedTitle) }
+            let title = phaseName(next) ?? GroupPreview(groupIndex: player.steps[next].groupIndex, in: set).alertTitle
+            return PhaseAlert(at: end.at, title: title)
         }
     }
 }

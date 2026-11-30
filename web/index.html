@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<meta name="theme-color" content="#17181c" />
+		<meta name="theme-color" content="#232a63" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="Minutnik" />
@@ -11,8 +11,27 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/ikona-180.png" />
 		<link rel="stylesheet" href="/src/styl.css" />
+		<script>
+			try {
+				if (localStorage.getItem('minutnik.wyglad') === 'swit') document.documentElement.dataset.paleta = 'swit';
+			} catch {}
+		</script>
 	</head>
 	<body>
+		<div class="niebo" aria-hidden="true">
+			<div class="smugi"></div>
+			<div class="gwiazdy"></div>
+			<div class="migotanie"><span style="left:10%;top:14%;animation-delay:-0s"></span><span style="left:85%;top:11%;animation-delay:-1.1s"></span><span style="left:54%;top:36%;animation-delay:-2.3s"></span><span style="left:18%;top:56%;animation-delay:-3.8s"></span><span style="left:90%;top:50%;animation-delay:-4.6s"></span><span style="left:41%;top:82%;animation-delay:-1.8s"></span><span style="left:77%;top:70%;animation-delay:-3.2s"></span><span style="left:5%;top:36%;animation-delay:-5.6s"></span><span style="left:67%;top:5%;animation-delay:-6.4s"></span><span style="left:28%;top:26%;animation-delay:-7.1s"></span><span style="left:92%;top:30%;animation-delay:-2.9s"></span><span style="left:15%;top:90%;animation-delay:-5.0s"></span><span style="left:62%;top:92%;animation-delay:-0.6s"></span><span style="left:49%;top:19%;animation-delay:-8.0s"></span></div>
+			<div class="slonce"></div>
+			<div class="chmura" style="--gora:14%;--szerokosc:7.5rem;--czas:90s;--start:-30s;--stoi:55vw"><svg viewBox="0 0 120 50"><path fill="#fff" d="M20 46h86a14 14 0 0 0 0-28 22 22 0 0 0-41-8A16 16 0 0 0 36 20 13 13 0 0 0 20 46z"></path></svg></div>
+			<div class="chmura" style="--gora:72%;--szerokosc:10rem;--czas:120s;--start:-80s;--stoi:5vw"><svg viewBox="0 0 120 50"><path fill="#fff" d="M20 46h86a14 14 0 0 0 0-28 22 22 0 0 0-41-8A16 16 0 0 0 36 20 13 13 0 0 0 20 46z"></path></svg></div>
+			<div class="pasek-stanu"></div>
+		</div>
+		<div class="ladowanie" aria-hidden="true">
+			<svg class="konstelacja" viewBox="0 0 220 220"><circle class="krag" cx="110" cy="110" r="96"></circle><circle class="srodek-k" cx="110" cy="110" r="46"></circle><line x1="110" y1="22" x2="172.2" y2="47.8"></line><line style="animation-delay:0.2s" x1="172.2" y1="47.8" x2="198" y2="110"></line><line style="animation-delay:0.4s" x1="198" y1="110" x2="172.2" y2="172.2"></line><line style="animation-delay:0.6s" x1="172.2" y1="172.2" x2="110" y2="198"></line><line style="animation-delay:0.8s" x1="110" y1="198" x2="47.8" y2="172.2"></line><line style="animation-delay:1.0s" x1="47.8" y1="172.2" x2="22" y2="110"></line><line style="animation-delay:1.2s" x1="22" y1="110" x2="47.8" y2="47.8"></line><line style="animation-delay:1.4s" x1="47.8" y1="47.8" x2="110" y2="22"></line><g><circle cx="110" cy="22" r="8"></circle><circle cx="110" cy="22" r="3.6"></circle></g><g style="animation-delay:0.2s"><circle cx="172.2" cy="47.8" r="8"></circle><circle cx="172.2" cy="47.8" r="2.8"></circle></g><g style="animation-delay:0.4s"><circle cx="198" cy="110" r="8"></circle><circle cx="198" cy="110" r="3.6"></circle></g><g style="animation-delay:0.6s"><circle cx="172.2" cy="172.2" r="8"></circle><circle cx="172.2" cy="172.2" r="2.8"></circle></g><g style="animation-delay:0.8s"><circle cx="110" cy="198" r="8"></circle><circle cx="110" cy="198" r="3.6"></circle></g><g style="animation-delay:1.0s"><circle cx="47.8" cy="172.2" r="8"></circle><circle cx="47.8" cy="172.2" r="2.8"></circle></g><g style="animation-delay:1.2s"><circle cx="22" cy="110" r="8"></circle><circle cx="22" cy="110" r="3.6"></circle></g><g style="animation-delay:1.4s"><circle cx="47.8" cy="47.8" r="8"></circle><circle cx="47.8" cy="47.8" r="2.8"></circle></g></svg>
+			<p>Minutnik</p>
+			<div class="szkielet"><span></span><span></span></div>
+		</div>
 		<main id="lista-ekran" class="ekran start">
 			<header class="start-naglowek">
 				<p class="start-nadtytul">Trening rozluźniania</p>
@@ -22,7 +41,10 @@
 			<h2 class="start-sekcja" id="zestawy-tytul">Wybierz zestaw</h2>
 			<ul id="zestawy" class="zestawy" aria-label="Zestawy"></ul>
 			<div class="muzyka-wybor" role="group" aria-labelledby="muzyka-tytul">
-				<span class="muzyka-etykieta" id="muzyka-tytul">Muzyka</span>
+				<span class="wybor-etykieta" id="muzyka-tytul">Muzyka</span>
+			</div>
+			<div class="wyglad-wybor" role="group" aria-labelledby="wyglad-tytul">
+				<span class="wybor-etykieta" id="wyglad-tytul">Wygląd</span>
 			</div>
 			<button type="button" class="o-cwiczeniu-otworz">O ćwiczeniu ›</button>
 			<footer class="start-stopka">
@@ -40,12 +62,19 @@
 			<button type="button" class="przycisk" data-akcja="wroc">Wróć do listy</button>
 		</main>
 
-		<main id="sesja" class="ekran sesja" hidden data-faza="napinanie">
+		<main id="sesja" class="ekran sesja" hidden data-faza="napinanie" data-kolor="napinanie" data-akcja="podglad">
 			<header class="pasek">
 				<button type="button" class="wroc" data-akcja="wroc">Wróć</button>
-				<h1 class="tytul"></h1>
+				<div class="pasek-srodek">
+					<h1 class="tytul"></h1>
+					<div class="kropki" role="img"></div>
+				</div>
 				<button type="button" class="muzyka-przelacz" data-akcja="muzyka" aria-pressed="false" hidden><svg class="nuta" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><ellipse cx="8.4" cy="17.6" rx="3.8" ry="3.1"/><rect x="10.4" y="3.5" width="1.9" height="14.1"/><path d="M12.3 3.5 19.5 2v4.2l-7.2 1.7z"/></g><path class="kreska" d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
 			</header>
+			<div class="karuzela" role="group" aria-roledescription="karuzela" aria-label="Ćwiczenia">
+			<div class="tasma">
+			<div class="slajd-sasiad" data-strona="poprzednia" aria-hidden="true" hidden><span class="sasiad-nazwa"></span></div>
+			<div class="slajd">
 			<div class="naglowek">
 				<p class="licznik"><span class="pozycja"></span> <span class="zostalo-sesji"></span></p>
 				<h2 class="grupa" aria-live="polite"></h2>
@@ -53,8 +82,22 @@
 			<div class="scena">
 			<div class="pierscien">
 				<svg viewBox="0 0 200 200" aria-hidden="true">
-					<circle class="pluca" cx="100" cy="100" r="74"></circle>
+					<defs>
+						<radialGradient id="gradient-pola" cx="50%" cy="45%" r="55%">
+							<stop offset="0" class="pole-srodek"></stop>
+							<stop offset="0.75" class="pole-brzeg"></stop>
+							<stop offset="1" class="pole-kraniec"></stop>
+						</radialGradient>
+					</defs>
+					<g class="pluca">
+						<circle class="pole" cx="100" cy="100" r="74" fill="url(#gradient-pola)"></circle>
+						<circle class="obrys-trzymania" cx="100" cy="100" r="72"></circle>
+					</g>
 					<circle class="tor" cx="100" cy="100" r="88"></circle>
+					<path class="cwiartka" data-c="0" d="M106.63 12.25A88 88 0 0 1 187.75 93.37"></path>
+					<path class="cwiartka" data-c="1" d="M187.75 106.63A88 88 0 0 1 106.63 187.75"></path>
+					<path class="cwiartka" data-c="2" d="M93.37 187.75A88 88 0 0 1 12.25 106.63"></path>
+					<path class="cwiartka" data-c="3" d="M12.25 93.37A88 88 0 0 1 93.37 12.25"></path>
 					<circle class="postep" cx="100" cy="100" r="88" pathLength="1" stroke-dasharray="1" stroke-dashoffset="0" transform="rotate(-90 100 100)"></circle>
 				</svg>
 				<div class="srodek">
@@ -77,17 +120,21 @@
 				</div>
 			</div>
 			</div>
+			<p class="zajawka" hidden></p>
+			<dl class="opis"></dl>
+			</div>
+			<div class="slajd-sasiad" data-strona="nastepna" aria-hidden="true" hidden><span class="sasiad-nazwa"></span></div>
+			</div>
+			<button type="button" class="strzalka" data-akcja="poprzednie" aria-label="Poprzednie ćwiczenie" hidden>‹</button>
+			<button type="button" class="strzalka" data-akcja="nastepne" aria-label="Następne ćwiczenie" hidden>›</button>
+			</div>
 			<div class="zaslona" data-akcja="rycina" hidden></div>
 			<p class="uwaga-ekran" role="status" hidden>Ekran może zgasnąć w trakcie sesji.</p>
-			<dl class="opis"></dl>
 			<div class="sterowanie">
 				<button type="button" class="przycisk glowny" data-akcja="start">Start</button>
 				<button type="button" class="przycisk glowny" data-akcja="pauza" hidden>Pauza</button>
 				<button type="button" class="przycisk glowny" data-akcja="wznow" hidden>Wznów</button>
-				<div class="para">
-					<button type="button" class="przycisk" data-akcja="pomin" hidden>Pomiń</button>
-					<button type="button" class="przycisk" data-akcja="przerwij" hidden>Przerwij</button>
-				</div>
+				<button type="button" class="przycisk" data-akcja="przerwij" hidden>Przerwij</button>
 				<button type="button" class="przycisk glowny" data-akcja="koniec" hidden>Wróć do listy</button>
 			</div>
 		</main>

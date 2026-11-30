@@ -66,13 +66,13 @@ final class SessionModelIntegrationTests: XCTestCase {
     }
 
     private var fullPlanFromStart: [ScheduledSignal] {
-        planned([(0, tense), (10, release), (60, tense), (70, release), (120, tense), (130, release), (180, .sessionFinished)])
+        planned([(0, tense), (10, release), (60, .groupPreview), (65, tense), (75, release), (125, .groupPreview), (130, tense), (140, release), (190, .sessionFinished)])
     }
 
-    func testLastThreeSecondsOfEveryPhaseAreCountedDown() {
+    func testLastThreeSecondsOfEveryStepAreCountedDownExceptBeforePreview() {
         model.start()
         let countdown = signals.pending.filter { $0.signal == .countdown }.map(\.at)
-        XCTAssertEqual(countdown.prefix(6), [at(7), at(8), at(9), at(57), at(58), at(59)][...])
+        XCTAssertEqual(countdown.prefix(6), [at(7), at(8), at(9), at(62), at(63), at(64)][...])
         XCTAssertEqual(countdown.count, 18)
         clock.advance(by: 8.5)
         model.pause()
@@ -83,15 +83,15 @@ final class SessionModelIntegrationTests: XCTestCase {
     func testHapticsTapOnPhaseStartEveryBreathStageAndCountdownButNotOnPauseOrStop() {
         model.start()
         for _ in 0..<60 { clock.advance(by: 1) }
-        let breaths = Array(repeating: HapticCue.breath, count: 11)
+        let breaths = Array(repeating: HapticCue.breath, count: 12)
         let countdown = Array(repeating: HapticCue.countdown, count: 3)
-        XCTAssertEqual(haptics.played, [.phaseStarted] + countdown + [.phaseStarted] + breaths + countdown + [.phaseStarted])
+        XCTAssertEqual(haptics.played, [.phaseStarted] + countdown + [.phaseStarted] + breaths + [.phaseStarted])
         let before = haptics.played.count
         model.pause()
         model.resume()
         XCTAssertEqual(haptics.played.count, before)
         model.pause()
-        model.skip()
+        model.move(.next)
         XCTAssertEqual(haptics.played.last, .phaseStarted)
         XCTAssertEqual(haptics.played.count, before + 1)
         model.stop()
@@ -100,7 +100,7 @@ final class SessionModelIntegrationTests: XCTestCase {
 
     func testSessionEndTapsSuccessOnce() {
         model.start()
-        for _ in 0..<185 { clock.advance(by: 1) }
+        for _ in 0..<195 { clock.advance(by: 1) }
         XCTAssertEqual(haptics.played.last, .sessionFinished)
         XCTAssertEqual(haptics.played.filter { $0 == .sessionFinished }.count, 1)
     }
@@ -109,17 +109,17 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertNil(model.currentFigureName)
         model.start()
         XCTAssertEqual(model.currentFigureName, "g1-n")
-        model.skip()
+        clock.advance(by: 10)
         XCTAssertEqual(model.currentFigureName, "g1-r")
-        model.skip()
+        model.move(.next)
         XCTAssertNil(model.currentFigureName)
     }
 
     func testStartPlansWholeSessionOnAudioTimelineAndTicks() {
         model.start()
         XCTAssertEqual(phaseSignals, fullPlanFromStart)
-        XCTAssertEqual(notifier.pending.map(\.at), [10, 60, 70, 120, 130, 180].map(at))
-        XCTAssertEqual(notifier.pending.first?.title, "Rozluźnij 1")
+        XCTAssertEqual(notifier.pending.map(\.at), [10, 60, 75, 125, 140, 190].map(at))
+        XCTAssertEqual(notifier.pending.map(\.title).prefix(3), ["Rozluźnij 1", "Następne: Grupa 2", "Rozluźnij 2"][...])
         XCTAssertEqual(notifier.pending.last?.title, SessionModel.finishedTitle)
         XCTAssertTrue(clock.isTicking)
     }
@@ -131,8 +131,8 @@ final class SessionModelIntegrationTests: XCTestCase {
         clock.advance(by: 75)
         XCTAssertEqual(signals.plans.count, 1)
         XCTAssertEqual(phaseSignals, fullPlanFromStart)
-        XCTAssertEqual(model.player.state, .running(step: 3, startedAt: at(70)))
-        XCTAssertEqual(model.remainingInPhase, 34.8, accuracy: 0.001)
+        XCTAssertEqual(model.player.state, .running(step: 4, startedAt: at(75)))
+        XCTAssertEqual(model.remainingInPhase, 39.8, accuracy: 0.001)
     }
 
     func testNaturalEndKeepsPlanAndEndsAudioSessionOnce() {
@@ -155,38 +155,43 @@ final class SessionModelIntegrationTests: XCTestCase {
         clock.advance(by: 100)
         XCTAssertEqual(model.remainingInPhase, 6, accuracy: 0.001)
         model.resume()
-        XCTAssertEqual(phaseSignals, planned([(110, release), (160, tense), (170, release), (220, tense), (230, release), (280, .sessionFinished)]))
+        XCTAssertEqual(phaseSignals, planned([(110, release), (160, .groupPreview), (165, tense), (175, release), (225, .groupPreview), (230, tense), (240, release), (290, .sessionFinished)]))
         XCTAssertEqual(notifier.pending.first?.at, at(110))
         XCTAssertTrue(clock.isTicking)
         XCTAssertEqual(signals.endedCount, 0)
     }
 
-    func testSkipPlaysNextSignalNowAndReplans() {
+    func testMoveFollowsCarouselBothWaysWithSignalNowAndStopsAtEnds() {
+        model.move(.next)
+        XCTAssertEqual(model.player.state, .ready)
+        XCTAssertNil(model.carousel)
         model.start()
+        XCTAssertEqual(model.carousel?.label, "1 z 3")
+        let plans = signals.plans.count
+        model.move(.previous)
+        XCTAssertEqual(signals.plans.count, plans)
         clock.advance(by: 3)
-        model.skip()
-        XCTAssertEqual(phaseSignals.prefix(2), planned([(3, release), (53, tense)])[...])
-        XCTAssertEqual(phaseSignals.count, 6)
-        XCTAssertEqual(notifier.pending.count, 5)
+        model.move(.next)
+        XCTAssertEqual(model.player.state, .running(step: 2, startedAt: at(3)))
+        XCTAssertEqual(model.carousel?.label, "2 z 3")
+        XCTAssertEqual(phaseSignals, planned([(3, .groupPreview), (8, tense), (18, release), (68, .groupPreview), (73, tense), (83, release), (133, .sessionFinished)]))
+        XCTAssertEqual(notifier.pending.map(\.title), ["Rozluźnij 2", "Następne: Grupa 3", "Rozluźnij 3", SessionModel.finishedTitle])
+        model.move(.next)
+        model.move(.next)
+        XCTAssertEqual(model.player.state, .running(step: 5, startedAt: at(3)))
+        XCTAssertEqual(model.carousel?.label, "3 z 3")
     }
 
-    func testSkipWhilePausedRunsAgainWithPlan() {
+    func testMoveWhilePausedRunsAgainWithPlan() {
         model.start()
+        clock.advance(by: 70)
         model.pause()
-        model.skip()
-        XCTAssertEqual(model.player.state, .running(step: 1, startedAt: at(0)))
-        XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(0), signal: release))
-        XCTAssertEqual(notifier.pending.count, 5)
+        clock.advance(by: 30)
+        model.move(.previous)
+        XCTAssertEqual(model.player.state, .running(step: 0, startedAt: at(100)))
+        XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(100), signal: tense))
+        XCTAssertEqual(notifier.pending.count, 6)
         XCTAssertTrue(clock.isTicking)
-    }
-
-    func testSkipLastPhasePlaysFinishNowAndEndsSession() {
-        model.start()
-        for _ in 0..<5 { model.skip() }
-        model.skip()
-        XCTAssertEqual(model.player.state, .finished)
-        XCTAssertEqual(phaseSignals, [ScheduledSignal(at: at(0), signal: .sessionFinished)])
-        XCTAssertEqual(signals.endedCount, 1)
     }
 
     func testStopCancelsPlanAndEndsSessionWithoutSound() {
@@ -254,13 +259,16 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertFalse(model.allowsLeaving)
         XCTAssertEqual(model.currentGroupPosition, "Grupa 1 z 3")
         XCTAssertEqual(model.currentGroupName, "Grupa 1")
-        model.skip()
+        clock.advance(by: 10)
         XCTAssertEqual(model.currentGroupPosition, "Grupa 1 z 3")
         model.pause()
-        model.skip()
+        model.move(.next)
         XCTAssertEqual(model.currentGroupPosition, "Grupa 2 z 3")
+        XCTAssertNil(model.currentPhaseName)
+        XCTAssertEqual(model.currentPreview?.name, "Grupa 2")
+        XCTAssertEqual(model.player.state, .running(step: 2, startedAt: at(10)))
+        clock.advance(by: 5)
         XCTAssertEqual(model.currentPhaseName, "Napinanie 2")
-        XCTAssertEqual(model.player.state, .running(step: 2, startedAt: at(0)))
         XCTAssertTrue(model.isInProgress)
         model.stop()
         XCTAssertFalse(model.isInProgress)
@@ -275,14 +283,13 @@ final class SessionModelIntegrationTests: XCTestCase {
         clock.advance(by: 3)
         model.start()
         for _ in 0..<200 { clock.advance(by: 1) }
-        let expected = SessionRecord(setName: "Test", startedAt: at(3), endedAt: at(183), completed: true, phasesDone: 6, phasesTotal: 6)
+        let expected = SessionRecord(setName: "Test", startedAt: at(3), endedAt: at(193), completed: true, phasesDone: 6, phasesTotal: 6)
         XCTAssertEqual(history.records, [expected])
         XCTAssertEqual(SessionHistory(storage: storage).records, [expected])
     }
 
     func testStopAddsInterruptedRecordOnceWithPhasesDone() {
         model.start()
-        model.skip()
         clock.advance(by: 20)
         model.stop()
         model.stop()
@@ -304,5 +311,89 @@ final class SessionModelIntegrationTests: XCTestCase {
         history.append(SessionRecord(setName: "Test", startedAt: t0, endedAt: at(1), completed: true, phasesDone: 6, phasesTotal: 6))
         XCTAssertEqual(storage.data, unreadable)
         XCTAssertEqual(history.records.count, 1)
+    }
+
+    private func reachPreviewOfGroup2() {
+        model.start()
+        clock.advance(by: 60)
+    }
+
+    func testTeaserShowsNextGroupOnlyDuringLastPhaseOfGroup() {
+        model.start()
+        XCTAssertNil(model.upcomingGroup)
+        clock.advance(by: 10)
+        XCTAssertEqual(model.upcomingGroup?.teaser, "Następne: Grupa 2 · 1:00")
+        clock.advance(by: 50)
+        XCTAssertNil(model.upcomingGroup)
+        model.move(.next)
+        clock.advance(by: 15)
+        XCTAssertEqual(model.currentPhaseName, "Rozluźnij 3")
+        XCTAssertNil(model.upcomingGroup)
+    }
+
+    func testPreviewShowsNextGroupWithoutBreathAndStartsItByItselfAfterFiveSeconds() {
+        reachPreviewOfGroup2()
+        XCTAssertEqual(model.player.state, .running(step: 2, startedAt: at(60)))
+        XCTAssertEqual(model.currentPreview?.name, "Grupa 2")
+        XCTAssertEqual(model.currentGroupName, "Grupa 2")
+        XCTAssertNil(model.currentBreath)
+        XCTAssertNil(model.upcomingGroup)
+        XCTAssertEqual(model.remainingInPhase, 5, accuracy: 0.001)
+        clock.advance(by: 4.9)
+        XCTAssertNotNil(model.currentPreview)
+        clock.advance(by: 0.2)
+        XCTAssertNil(model.currentPreview)
+        XCTAssertEqual(model.player.state, .running(step: 3, startedAt: at(65)))
+        XCTAssertEqual(model.currentPhaseName, "Napinanie 2")
+        XCTAssertEqual(signals.plans.count, 1)
+    }
+
+    func testPreviewTapsHapticsOnEntryCountdownAndGroupStart() {
+        reachPreviewOfGroup2()
+        let before = haptics.played.count
+        for _ in 0..<5 { clock.advance(by: 1) }
+        XCTAssertEqual(Array(haptics.played.dropFirst(before)), [.countdown, .countdown, .countdown, .phaseStarted])
+    }
+
+    func testTapOnPreviewPausesAndResumeReplansGroupStart() {
+        model.start()
+        model.pausePreview()
+        XCTAssertEqual(model.player.state, .running(step: 0, startedAt: at(0)))
+        clock.advance(by: 62)
+        model.pausePreview()
+        XCTAssertEqual(model.player.state, .paused(step: 2, elapsed: 2))
+        XCTAssertEqual(phaseSignals, [])
+        XCTAssertEqual(notifier.pending, [])
+        XCTAssertEqual(model.currentPreview?.name, "Grupa 2")
+        clock.advance(by: 30)
+        model.resume()
+        XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(95), signal: tense))
+        XCTAssertEqual(notifier.pending.first, PhaseAlert(at: at(105), title: "Rozluźnij 2"))
+    }
+
+    func testGoToLandsOnGroupPreviewWithSignalNowAndIgnoresOutOfRange() {
+        model.goTo(group: 1)
+        XCTAssertEqual(model.player.state, .ready)
+        model.start()
+        clock.advance(by: 3)
+        model.goTo(group: 2)
+        XCTAssertEqual(model.player.state, .running(step: 5, startedAt: at(3)))
+        XCTAssertEqual(model.currentPreview?.name, "Grupa 3")
+        XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(3), signal: .groupPreview))
+        let plans = signals.plans.count
+        model.goTo(group: 3)
+        model.goTo(group: -1)
+        XCTAssertEqual(model.player.state, .running(step: 5, startedAt: at(3)))
+        XCTAssertEqual(signals.plans.count, plans)
+        model.goTo(group: 0)
+        XCTAssertEqual(model.player.state, .running(step: 0, startedAt: at(3)))
+        XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(3), signal: tense))
+    }
+
+    func testStopDuringPreviewCountsOnlyFinishedPhases() {
+        reachPreviewOfGroup2()
+        model.stop()
+        XCTAssertEqual(history.records.map(\.phasesDone), [2])
+        XCTAssertEqual(history.records.map(\.phasesTotal), [6])
     }
 }

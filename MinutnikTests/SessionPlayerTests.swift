@@ -21,11 +21,14 @@ final class SessionPlayerTests: XCTestCase {
     func testBuildsStepsFromSetInOrder() throws {
         let set = try XCTUnwrap(ExerciseCatalog.bundled().sets.first)
         let player = SessionPlayer(set: set)
-        XCTAssertEqual(player.steps.count, 27)
+        XCTAssertEqual(player.steps.count, 41)
+        XCTAssertEqual(player.phaseCount, 27)
         XCTAssertEqual(player.steps[0], PlayerStep(groupIndex: 0, phaseIndex: 0, duration: 30))
-        XCTAssertEqual(player.steps[2], PlayerStep(groupIndex: 1, phaseIndex: 1, duration: 50))
-        XCTAssertEqual(player.steps[3], PlayerStep(groupIndex: 2, phaseIndex: 0, duration: 10))
-        XCTAssertEqual(player.steps[25], PlayerStep(groupIndex: 13, phaseIndex: 0, duration: 120))
+        XCTAssertEqual(player.steps[1], .preview(groupIndex: 1))
+        XCTAssertEqual(player.steps[3], PlayerStep(groupIndex: 1, phaseIndex: 1, duration: 50))
+        XCTAssertEqual(player.steps[5], PlayerStep(groupIndex: 2, phaseIndex: 0, duration: 10))
+        XCTAssertEqual(player.steps[38], PlayerStep(groupIndex: 13, phaseIndex: 0, duration: 120))
+        XCTAssertEqual(player.steps[39], .preview(groupIndex: 14))
     }
 
     func testReadyStartsFirstPhase() {
@@ -220,5 +223,78 @@ final class SessionPlayerTests: XCTestCase {
         _ = player.pause(now: at(-3))
         XCTAssertEqual(player.state, .paused(step: 0, elapsed: 0))
         XCTAssertEqual(player.remainingInPhase(now: at(-3)), 10)
+    }
+
+    private func withPreviews() -> SessionPlayer {
+        SessionPlayer(set: ExerciseSet(name: "Test", groups: [
+            ExerciseGroup(name: "A", phases: [ExercisePhase(name: "Napinanie", durationSeconds: 10, instructions: nil),
+                                              ExercisePhase(name: "Rozluźnienie", durationSeconds: 50, instructions: nil)]),
+            ExerciseGroup(name: "Pusta", phases: []),
+            ExerciseGroup(name: "B", phases: [ExercisePhase(name: "Relaks", durationSeconds: 30, instructions: nil)]),
+        ]))
+    }
+
+    func testPreviewGoesBeforeEveryNonFirstGroupWithPhases() {
+        let player = withPreviews()
+        XCTAssertEqual(player.steps, [
+            PlayerStep(groupIndex: 0, phaseIndex: 0, duration: 10),
+            PlayerStep(groupIndex: 0, phaseIndex: 1, duration: 50),
+            PlayerStep(groupIndex: 2, phaseIndex: nil, duration: PlayerStep.previewSeconds),
+            PlayerStep(groupIndex: 2, phaseIndex: 0, duration: 30),
+        ])
+        XCTAssertEqual(player.remainingInSession(now: at(0)), 95)
+    }
+
+    func testPhaseCountSkipsPreviews() {
+        let player = withPreviews()
+        XCTAssertEqual(player.phaseCount, 3)
+        XCTAssertEqual((0...4).map(player.phasesBefore), [0, 1, 2, 2, 3])
+    }
+
+    func testUpcomingGroupOnlyOnLastPhaseBeforePreview() {
+        let player = withPreviews()
+        XCTAssertEqual((0...3).map(player.upcomingGroup), [nil, 2, nil, nil])
+    }
+
+    func testNoCountdownOnlyBeforeEnteringPreview() {
+        let player = withPreviews()
+        XCTAssertEqual((0...3).map(player.countsDown), [true, false, true, true])
+    }
+
+    func testPreviewEndsAndGroupStartsByItselfAtPlannedTime() {
+        var player = withPreviews()
+        _ = player.start(now: at(0))
+        _ = player.tick(now: at(10))
+        XCTAssertEqual(player.tick(now: at(60.1)), [.phaseStarted(step: 2, at: at(60))])
+        XCTAssertEqual(player.tick(now: at(64.9)), [])
+        XCTAssertEqual(player.tick(now: at(65.2)), [.phaseStarted(step: 3, at: at(65))])
+        XCTAssertEqual(player.state, .running(step: 3, startedAt: at(65)))
+    }
+
+    func testGoToLandsOnGroupPreviewFromNowAndUnpauses() {
+        var player = withPreviews()
+        _ = player.start(now: at(0))
+        _ = player.pause(now: at(4))
+        XCTAssertEqual(player.goTo(group: 2, now: at(20)), [.phaseStarted(step: 2, at: at(20))])
+        XCTAssertEqual(player.state, .running(step: 2, startedAt: at(20)))
+        XCTAssertEqual(player.goTo(group: 0, now: at(21)), [.phaseStarted(step: 0, at: at(21))])
+        XCTAssertEqual(player.state, .running(step: 0, startedAt: at(21)))
+    }
+
+    func testGoToOutsideGroupsOrEmptyGroupOrNotInSessionDoesNothing() {
+        var ready = withPreviews()
+        XCTAssertEqual(ready.goTo(group: 2, now: at(0)), [])
+        XCTAssertEqual(ready.state, .ready)
+        var player = withPreviews()
+        _ = player.start(now: at(0))
+        let before = player
+        for group in [-1, 1, 3] { XCTAssertEqual(player.goTo(group: group, now: at(5)), []) }
+        XCTAssertEqual(player, before)
+    }
+
+    func testGoToCatchesUpMissedPhasesFirst() {
+        var player = withPreviews()
+        _ = player.start(now: at(0))
+        XCTAssertEqual(player.goTo(group: 0, now: at(12)), [.phaseStarted(step: 1, at: at(10)), .phaseStarted(step: 0, at: at(12))])
     }
 }

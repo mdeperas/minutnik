@@ -36,17 +36,39 @@ describe('odliczaniePomiedzy', () => {
 	const w = (krok: number, zostalo: number) => ({ krok, zostalo });
 
 	it('tyka na 3, 2 i 1 s przed końcem fazy, wcześniej nie', () => {
-		expect(odliczaniePomiedzy(w(0, 3_100), w(0, 3_000))).toBe(true);
-		expect(odliczaniePomiedzy(w(0, 2_050), w(0, 1_990))).toBe(true);
-		expect(odliczaniePomiedzy(w(0, 1_010), w(0, 990))).toBe(true);
-		expect(odliczaniePomiedzy(w(0, 4_100), w(0, 3_500))).toBe(false);
-		expect(odliczaniePomiedzy(w(0, 2_900), w(0, 2_100))).toBe(false);
+		expect(odliczaniePomiedzy(w(0, 3_100), w(0, 3_000), kroki)).toBe(true);
+		expect(odliczaniePomiedzy(w(0, 2_050), w(0, 1_990), kroki)).toBe(true);
+		expect(odliczaniePomiedzy(w(0, 1_010), w(0, 990), kroki)).toBe(true);
+		expect(odliczaniePomiedzy(w(0, 4_100), w(0, 3_500), kroki)).toBe(false);
+		expect(odliczaniePomiedzy(w(0, 2_900), w(0, 2_100), kroki)).toBe(false);
 	});
 
 	it('nie tyka na zmianie fazy, w pauzie ani na zerze', () => {
-		expect(odliczaniePomiedzy(w(0, 500), w(1, 9_000))).toBe(false);
-		expect(odliczaniePomiedzy(w(0, 2_500), w(0, 2_500))).toBe(false);
-		expect(odliczaniePomiedzy(w(0, 500), w(0, 0))).toBe(false);
-		expect(odliczaniePomiedzy(undefined, w(0, 2_000))).toBe(false);
+		expect(odliczaniePomiedzy(w(0, 500), w(1, 9_000), kroki)).toBe(false);
+		expect(odliczaniePomiedzy(w(0, 2_500), w(0, 2_500), kroki)).toBe(false);
+		expect(odliczaniePomiedzy(w(0, 500), w(0, 0), kroki)).toBe(false);
+		expect(odliczaniePomiedzy(undefined, w(0, 2_000), kroki)).toBe(false);
+	});
+});
+
+describe('podgląd grupy w sygnałach', () => {
+	const zPodgladem: Krok[] = [
+		{ grupa: 0, faza: 0, nazwa: 'Napinanie', czasMs: 10_000 },
+		{ grupa: 0, faza: 1, nazwa: 'Rozluźnienie', czasMs: 50_000 },
+		{ grupa: 1, faza: null, nazwa: 'Następne', czasMs: 5_000 },
+		{ grupa: 1, faza: 0, nazwa: 'Napinanie', czasMs: 10_000 }
+	];
+	const w = (krok: number, zostalo: number) => ({ krok, zostalo });
+
+	it('wejście w podgląd daje własny sygnał, a jego koniec sygnał napinania', () => {
+		const o = new Odtwarzacz(zPodgladem);
+		o.start(0);
+		expect(sygnalPoZmianie(o.tik(60_100), zPodgladem)).toBe('podglad');
+		expect(sygnalPoZmianie(o.tik(65_100), zPodgladem)).toBe('napinanie');
+	});
+
+	it('przed podglądem bez odliczania, w podglądzie odlicza do startu grupy', () => {
+		expect(odliczaniePomiedzy(w(1, 3_100), w(1, 2_900), zPodgladem)).toBe(false);
+		expect(odliczaniePomiedzy(w(2, 3_100), w(2, 2_900), zPodgladem)).toBe(true);
 	});
 });

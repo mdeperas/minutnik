@@ -13,7 +13,7 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
 - Prywatne wartości żyją tylko w `lokalne/` (w `.gitignore`; wzór w `lokalne.example/`, raz po klonie `cp -R lokalne.example lokalne`):
   `srodowisko.sh` (ID iPhone'a), `podpis.xcconfig` (Team ID, przez `Minutnik.xcconfig`), `zakazane.txt` (frazy, które nie mogą wyjść publicznie; linia `!fraza` = wyjątek wycinany przed sprawdzeniem, np. login `!mdeperas`),
   `prm-ksiazka.json` (teksty PRM z książki, źródło) i `zestawy.json` (z niego `bin/generuj-zestawy`), `o-cwiczeniu.json` (ekran „O ćwiczeniu” w apce, blisko książki; wzór formatu w `lokalne.example/`). Bez `lokalne/` testy i build na symulatorze idą na `web/zestawy-publiczne.json`.
-- Publiczna kopia: `bin/przygotuj-publiczne [katalog]` (domyślnie `~/Repositories/minutnik-publiczne`) robi z HEAD nowe repo z jednym commitem,
+- Publiczna kopia: `bin/przygotuj-publiczne [katalog]` (domyślnie `/Volumes/Main Drive Nowy/Repositories/minutnik-publiczne`) robi z HEAD nowe repo z jednym commitem,
   bez `docs/research/`, i sprawdza je `bin/sprawdz-publiczne.ts` (prywatne wartości z `lokalne/`, e-mail z gita, `$HOME`, frazy 5 słów z `lokalne/o-cwiczeniu.json`).
   Historia tego repo zostaje prywatna; publikujemy tylko tę kopię.
 - Publikacja: publiczne repo `mdeperas/minutnik`, strona `https://mdeperas.github.io/minutnik/`. Workflow `.github/workflows/pages.yml`
@@ -29,7 +29,7 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
   (`MinutnikUITests`), bramka merge'a razem z commitu (limit 5 min). E2E nie trafia do schematu `Minutnik`.
 - E2E: `xcodegen generate -q && xcodebuild test -project Minutnik.xcodeproj -scheme MinutnikE2E -destination 'platform=iOS Simulator,name=Minutnik iPhone 18 Pro' -derivedDataPath build`
 - Tryb e2e: argument `-e2e` (`-e2e-off` wyłącza), zapamiętany w defaults `e2e` także na start z ikony.
-  Podróbki granic w `SimulatedEnvironment`: zegar przyspieszony (`MINUTNIK_E2E_TIME_SCALE` w `launchEnvironment`, zapamiętany w defaults `e2e`), dźwięk i powiadomienia nagrywające wywołania.
+  Podróbki granic w `SimulatedEnvironment`: bez ekranu startu (`AppEnvironment.launchSky` = 0), zegar przyspieszony (`MINUTNIK_E2E_TIME_SCALE` w `launchEnvironment`, zapamiętany w defaults `e2e`), dźwięk i powiadomienia nagrywające wywołania.
 - Ryciny: źródło prawdy `grafika/ryciny/` (`mapa.json` grupa → stan). Generator rysunków `grafika/generator/gen.py` (bazy w `zrodla/`, nadpisuje `grafika/ryciny/`).
   Apka: `xcodegen` (`preGenCommand`) odpala `bin/ryciny-do-apki` → `Minutnik/Ryciny.xcassets` (w `.gitignore`, wektory, kolor fazy wpieczony: napięcie = obwód napinania, rozluźnienie = szałwia z `web/src/wyglad.ts`; łuki o zerowym promieniu zamienione na linie, bo CoreSVG ich nie czyta).
   Wybór: `FigureCatalog`. PWA: `web/src/ryciny.ts` (`?raw` w buildzie, wyróżnienie przez `color`).
@@ -57,6 +57,12 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
 - PWA offline: `vite.config.ts` po buildzie dopisuje `dist/sw.js` (`src/precache.ts`: lista plików builda, cache `minutnik-<wersja>-<skrót listy plików>`, wersja = `git rev-parse --short HEAD` albo `MINUTNIK_WERSJA`).
   Nowy SW przejmuje stronę od razu (`skipWaiting` + `clients.claim`), a `Aktualizacja` (`src/aktualizacja.ts`) przeładowuje ją tylko poza sesją. Stary cache znika od razu, więc bundle zostaje jednym plikiem JS/CSS bez leniwych chunków.
   Ikony: źródło `web/ikona.svg`, PNG w `web/public/` z `bin/generuj-ikony` (render WebKitem Playwrighta). Klucz `minutnik.historia` i ścieżka `/minutnik/` bez zmian, bo inaczej iPhone zgubi historię.
+- Wygląd PWA: dwie palety, „Noc” (domyślna, indygo z gwiazdami jak niebo w liga-braci) i „Świt” (brzoskwinia → lawenda, słońce, chmury); wybór „Wygląd: Noc / Świt” na starcie,
+  zapamiętany w `localStorage` `minutnik.wyglad` (`magazynWygladu`; skrypt w `<head>` `index.html` ustawia `data-paleta` przed pierwszą klatką). Kolory etapów, tekstu, kart i przycisków żyją tylko w `:root` / `:root[data-paleta='swit']` w `styl.css`
+  (hexy jak w apce iOS); kontrast napisów ≥ 4,5:1 na niebie i kartach sprawdza `src/kontrast.test.ts` (czyta `styl.css`). Etap → kolor/obrys/ćwiartka: `wygladEtapu` (`wyglad.ts`):
+  wdech lawendowy, oba „Trzymaj” złote z obrysem pola, wydech miętowy (też rozluźnienie bez oddechu: przed Startem, podgląd), napinanie turkusowe (ryciny bez zmian); `.sesja[data-kolor]` + `@property --kolor` przenika 1,2 s.
+  Niebo (`.niebo` w `index.html`) rusza tylko `opacity`/`transform`; reduced-motion = gwiazdy i chmury stoją; ukryta karta = `data-uspione` pauzuje animacje. Ekran ładowania `.ladowanie` (gwiazdozbiór) znika po pierwszym renderze `main.ts`.
+  Zrzuty etapów obu palet: `MINUTNIK_ZRZUTY_WYGLADU=<katalog> npx playwright test e2e/wyglad.spec.ts`.
 - Granice PWA: `srodowisko.ts` (zegar, data, klatka, reduced-motion, widoczność, tryb standalone, rejestracja service workera, Web Audio, Wake Lock, historia w `localStorage` pod `minutnik.historia`, udostępnianie pliku). Podróbki e2e: `window.__minutnikPodrobki` ustawiane tylko przez `page.addInitScript` (`web/e2e/podrobki.ts`: tempo zegara, nagrywanie sygnałów i Wake Lock; `podrobUdostepnianie` podmienia `navigator.share`); adres strony niczego nie przełącza.
 
 ## Odnowienie podpisu co 7 dni
@@ -125,7 +131,7 @@ Jedna lista do zbiorczej próby, po kolei; przy każdym punkcie odpisz ✅/❌. 
   - e) słuchawki w trakcie sesji, potem wyjęcie → pauza bez samoczynnego wznowienia; „Wznów” → sygnały wracają;
   - f) „Pauza”, potem blokada ekranu na dłużej niż faza → cisza, żadnego sygnału ani banera; „Wznów” → sygnały
     i banery wracają od bieżącej fazy; „Przerwij” → żadnych kolejnych banerów.
-- M3 Odtwarzacz: przy każdej nowej fazie (też po „Pomiń”) podwójne stuknięcie wibracji, w rozluźnieniu stuknięcie co 4 s,
+- M3 Odtwarzacz: przy każdej nowej fazie (też po przesunięciu do innej grupy) podwójne stuknięcie wibracji, w rozluźnieniu stuknięcie co 4 s,
   przy 3-2-1 mocne stuknięcia, na końcu sesji trzy; wszystko przy grających sygnałach (Core Haptics `playsHapticsOnly`);
   w sesji nie ma „Wróć”, gest od lewej krawędzi nic nie robi; „Pauza” → „Przerwij” → „Wróć do listy” wraca do listy;
   w rozluźnieniu duży pierścień oddechu (Wdech/Trzymaj/Wydech/Trzymaj, 4-3-2-1), pod nim mały licznik fazy;
@@ -133,20 +139,37 @@ Jedna lista do zbiorczej próby, po kolei; przy każdym punkcie odpisz ✅/❌. 
 - M4 Historia: po sesji do końca i drugiej przerwanej na liście sekcja „Historia”: najnowsza na górze,
   „Ukończona · N min” i „Przerwana po K z N faz”; po zabiciu apki i ponownym starcie wpisy są dalej;
   „Eksportuj” → arkusz udostępniania z `minutnik-historia.json` → zapis w Plikach, plik ma oba wpisy.
-- M5 Wygląd: lista i sesja na ciemnym tle; w sesji pierścień od góry ubywa zgodnie z zegarem, przy napinaniu morski
-  (cyfry i „NAPINANIE”), przy rozluźnieniu szałwiowa zieleń; pierścień płynnie się kurczy przy napinaniu i rośnie przy
-  rozluźnieniu, a z Reduce Motion stoi (ubywa tylko obwód); jak minutnik PRM na stronie kursu.
-
+- M5 Wygląd: lista, „O ćwiczeniu” i sesja na gwiezdnym tle „Noc” (indygo, smugi z górnych rogów, rzadkie gwiazdy, kilkanaście
+  łagodnie migoczących — bez błysków); w sesji pierścień od góry ubywa zgodnie z zegarem, przy napinaniu turkusowy (cyfry i „NAPINANIE”),
+  przy rozluźnieniu miętowy; pierścień płynnie się kurczy przy napinaniu i rośnie przy rozluźnieniu, a z Reduce Motion stoi (ubywa tylko obwód).
+  Pole oddechu: „Wdech” lawendowe, „Trzymaj” złote z jasnym obrysem pola (pełne i puste), „Wydech” miętowe; kolor przenika się ~1 s
+  (także z Reduce Motion), poświata za polem w tym samym kolorze; wokół pola 4 ćwiartki, bieżąca świeci.
+  Przy starcie fazy, podglądu i po przesunięciu pierścień (i mały licznik w rozluźnieniu) stoi od razu pełny — nie napełnia się, nie kręci, nie przenika; od razu ubywa.
+- M9 Ekran startu i „Świt”: start z ikony → ~1,5 s gwiazdozbiór zapala się po kolei, „Minutnik”, potem płynnie lista (stuknięcie zamyka
+  ekran startu, nie uruchamia niczego pod spodem); z Reduce Motion gwiazdozbiór stoi zapalony, gwiazdy nie migoczą. Na liście „Wygląd: Noc / Świt” → „Świt”: jasne
+  brzoskwiniowo-lawendowe tło ze słońcem w rogu i dwiema wolno płynącymi chmurami, wszystkie napisy czytelne (także „Trzymaj” złote
+  i „Wydech” na polu), pasek nawigacji ciemnym tekstem; po zabiciu apki „Świt” zostaje; z powrotem „Noc”.
+  Bateria: sesja 10 min z zablokowanym ekranem → zużycie jak przed zmianą (gwiazdy stoją w tle).
 - M6 Muzyka: na starcie „Muzyka: Kosmos” → „Start” → muzyka gra ciszej niż sygnały, tiki 3-2-1 słychać; zablokuj ekran → muzyka i sygnały grają dalej;
   „Pauza” → muzyka płynnie cichnie, „Wznów” → wraca; ikona nuty u góry → wycisza; na końcu muzyka wygasa; pętla po 2,5 min bez kliku;
   po zabiciu apki wybór „Kosmos” zostaje. To samo raz z „Synthwave” i z „Las” (ptaki i strumień). Ikona nuty: wyciszona = szara nuta przekreślona, jak w PWA.
+- M7 Podgląd grupy: w „Rozluźnieniu” pod ryciną „Następne: <grupa> · 1:00”; na końcu rozluźnienia bez tików 3-2-1, za to jeden niski ton
+  i ekran „NASTĘPNE” z nazwą grupy i odliczaniem 5 s, potem tiki 3-2-1 i grupa rusza sama; to samo przy zablokowanym ekranie z zamkniętymi oczami
+  (baner „Następne: <grupa>”); stuknięcie w podgląd → pauza, „Wznów” → odliczanie od miejsca pauzy; w „Powrót” (ostatnia grupa) zajawki nie ma.
+- M8 Karuzela: w sesji nie ma „Pomiń”; pod kartą kropki (15, bieżąca biała), na krawędziach blade chevrony. Przesuń kartę w lewo → karta idzie za palcem,
+  po puszczeniu wyjeżdża, wjeżdża następna grupa na ekranie „NASTĘPNE” (ton, podwójne stuknięcie), kropka przeskakuje; w prawo → poprzednia grupa.
+  Krótkie przesunięcie (mniej niż ćwierć ekranu, wolno) → karta wraca, grupa ta sama; szybki krótki rzut → przechodzi. Na „Wstęp” w prawo i na „Powrót”
+  w lewo karta tylko lekko się wychyla i wraca, chevronu z tej strony nie ma. W pauzie przesunięcie → grupa rusza (pauza zdjęta).
+  Stuknięcia dalej działają: rycina się powiększa, w podglądzie stuknięcie = pauza. VoiceOver: na kropkach „Ćwiczenie, 3 z 15”, przesunięcie w górę/dół
+  zmienia grupę, w rotorze akcje „Następne”/„Poprzednie”. Reduce Motion: grupa zmienia się bez przesuwania karty.
+
 
 ## Ręcznie na iPhonie: PWA (czego Playwright nie sprawdzi)
 
 Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie ✅/❌.
 
 - W1 Instalacja: Safari → `https://mdeperas.github.io/minutnik/` → Udostępnij → „Dodaj do ekranu początkowego” → ikona „Minutnik” z rysunkiem, nie zrzut strony.
-- W2 Pełny ekran: start z ikony → bez paska Safari, ciemne tło pod paskiem stanu i przy dolnej krawędzi; na liście wersja z commitem.
+- W2 Pełny ekran: start z ikony → bez paska Safari, niebo (indygo) pod paskiem stanu i przy dolnej krawędzi; na liście wersja z commitem.
 - W3 Ekran nie gaśnie: PRM → „Start”, telefon odłożony na 2 min → ekran świeci, sesja idzie (auto-blokada np. 30 s).
 - W4 Sygnały: ton przy każdej nowej fazie, na końcu sesji sygnał końca; przełącznik wyciszenia włączony → zapisz, czy słychać (Web Audio może milknąć).
 - W5 Nadrabianie: w sesji wyjście do innej apki na ~3 fazy i powrót → licznik we właściwej fazie, **jeden** sygnał; w tle cisza, bez powiadomień.
@@ -155,5 +178,16 @@ Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie 
 - W7 Offline: tryb samolotowy, zamknięcie i start z ikony → lista i sesja działają.
 - W9 Muzyka: „Muzyka: Synthwave” → „Start” → muzyka gra (ekran włączony) pod sygnałami; „Pauza” wycisza płynnie; przycisk z nutą wycisza (nuta przekreślona);
   po pierwszym odtworzeniu tryb samolotowy → ta sama ścieżka dalej gra.
+- W10 Podgląd grupy: jak M7 przy włączonym ekranie (ton podglądu, „NASTĘPNE” 5 s, sam start grupy, stuknięcie = pauza).
+- W11 Karuzela: w sesji nie ma „Pomiń”; u góry kropki (bieżąca dłuższa), przy brzegach ekranu wąskie krawędzie sąsiednich kart i strzałki ‹ ›.
+  Przeciągnij palcem w lewo → karta jedzie za palcem, widać nazwę następnej grupy → po puszczeniu jej podgląd „NASTĘPNE” z tonem; w prawo → poprzednia grupa.
+  Krótkie, wolne przeciągnięcie → karta wraca, podgląd się nie wstrzymuje; szybkie machnięcie → przejście. Przewijanie instrukcji w pionie dalej działa.
+  Na „Wstęp” w prawo / na „Powrót” w lewo → karta tylko lekko ustępuje i wraca, strzałki w tę stronę brak. W pauzie przeciągnięcie → nowa grupa rusza (pauza zdjęta).
+  Na początku każdej fazy pierścień od razu pełny, bez napełniania; ubywa tylko z czasem.
+- W12 Wygląd: przy starcie z ikony na chwilę gwiazdozbiór „Minutnik”, potem lista; tło „Noc” z gwiazdami, kilka powoli migocze (bez błysków).
+  W sesji kółko oddechu zmienia kolor płynnie: Wdech lawendowy, Trzymaj złoty z jasnym obrysem, Wydech miętowy; napinanie turkusowe; ćwiartka bieżącego etapu na pierścieniu świeci.
+  Na liście „Wygląd: Świt” → jasne tło ze słońcem i chmurami, napisy czytelne; zamknięcie z przełącznika i start z ikony → od razu Świt (bez mignięcia Nocy),
+  zegar i bateria na pasku stanu czytelne (ciemniejszy pas u góry). Ustawienia → Dostępność → Ruch → Ogranicz ruch: gwiazdy i chmury stoją, kółko nie rośnie, kolory dalej przenikają.
+  Sesja 15 min z włączonym ekranem → telefon nie grzeje się wyraźnie bardziej niż przed zmianą (zapisz % baterii przed i po).
 - W8 Aktualizacja: po nowym `bin/publikuj` start z ikony → po chwili nowa wersja na liście bez ręcznego odświeżania;
   publikacja w trakcie sesji → sesja nie przeładowuje się, nowa wersja dopiero po jej końcu; historia zostaje.

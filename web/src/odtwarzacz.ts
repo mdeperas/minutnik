@@ -2,10 +2,13 @@ import type { Zestaw } from './katalog';
 
 export interface Krok {
 	grupa: number;
-	faza: number;
+	faza: number | null;
 	nazwa: string;
 	czasMs: number;
 }
+
+export const podgladMs = 5_000;
+export const nazwaPodgladu = 'Następne';
 
 export type Stan =
 	| { rodzaj: 'gotowy' }
@@ -25,7 +28,33 @@ export interface KoniecFazy {
 }
 
 export function krokiZestawu(zestaw: Zestaw): Krok[] {
-	return zestaw.grupy.flatMap((g, grupa) => g.fazy.map((f, faza) => ({ grupa, faza, nazwa: f.nazwa, czasMs: f.czasS * 1000 })));
+	const kroki: Krok[] = [];
+	zestaw.grupy.forEach((g, grupa) => {
+		if (g.fazy.length === 0) return;
+		if (kroki.length > 0) kroki.push({ grupa, faza: null, nazwa: nazwaPodgladu, czasMs: podgladMs });
+		kroki.push(...g.fazy.map((f, faza) => ({ grupa, faza, nazwa: f.nazwa, czasMs: f.czasS * 1000 })));
+	});
+	return kroki;
+}
+
+export function jestPodglad(krok: Krok | undefined): boolean {
+	return krok?.faza === null;
+}
+
+export function fazyPrzed(kroki: readonly Krok[], krok: number): number {
+	return kroki.slice(0, krok).filter((k) => !jestPodglad(k)).length;
+}
+
+export function liczbaFaz(kroki: readonly Krok[]): number {
+	return fazyPrzed(kroki, kroki.length);
+}
+
+export function grupaZajawki(kroki: readonly Krok[], krok: number): number | undefined {
+	return jestPodglad(kroki[krok + 1]) ? kroki[krok + 1].grupa : undefined;
+}
+
+export function odliczaPrzedKoncem(kroki: readonly Krok[], krok: number): boolean {
+	return !jestPodglad(kroki[krok + 1]);
 }
 
 export function minioneFazy(zdarzenia: Zdarzenie[]): number {
@@ -68,6 +97,15 @@ export class Odtwarzacz {
 		const s = this._stan;
 		if (s.rodzaj !== 'trwa' && s.rodzaj !== 'pauza') return zdarzenia;
 		return [...zdarzenia, ...this.wejdz(s.krok + 1, teraz, teraz)];
+	}
+
+	idzDo(grupa: number, teraz: number): Zdarzenie[] {
+		const wejscie = this.kroki.findIndex((k) => k.grupa === grupa);
+		if (wejscie < 0) return [];
+		const zdarzenia = this.tik(teraz);
+		const s = this._stan;
+		if (s.rodzaj !== 'trwa' && s.rodzaj !== 'pauza') return zdarzenia;
+		return [...zdarzenia, ...this.wejdz(wejscie, teraz, teraz)];
 	}
 
 	przerwij(teraz: number): Zdarzenie[] {

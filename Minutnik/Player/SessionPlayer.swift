@@ -1,9 +1,17 @@
 import Foundation
 
 struct PlayerStep: Equatable {
+    static let previewSeconds: TimeInterval = 5
+
     let groupIndex: Int
-    let phaseIndex: Int
+    let phaseIndex: Int?
     let duration: TimeInterval
+
+    var isPreview: Bool { phaseIndex == nil }
+
+    static func preview(groupIndex: Int) -> PlayerStep {
+        PlayerStep(groupIndex: groupIndex, phaseIndex: nil, duration: previewSeconds)
+    }
 }
 
 enum PlayerState: Equatable {
@@ -34,11 +42,29 @@ struct SessionPlayer: Equatable {
     }
 
     init(set: ExerciseSet) {
-        self.init(steps: set.groups.enumerated().flatMap { groupIndex, group in
-            group.phases.enumerated().map { phaseIndex, phase in
+        var steps: [PlayerStep] = []
+        for (groupIndex, group) in set.groups.enumerated() where !group.phases.isEmpty {
+            if !steps.isEmpty { steps.append(.preview(groupIndex: groupIndex)) }
+            steps += group.phases.enumerated().map { phaseIndex, phase in
                 PlayerStep(groupIndex: groupIndex, phaseIndex: phaseIndex, duration: TimeInterval(phase.durationSeconds))
             }
-        })
+        }
+        self.init(steps: steps)
+    }
+
+    var phaseCount: Int { phasesBefore(step: steps.count) }
+
+    func phasesBefore(step: Int) -> Int {
+        steps.prefix(step).filter { !$0.isPreview }.count
+    }
+
+    func upcomingGroup(after step: Int) -> Int? {
+        guard step + 1 < steps.count, steps[step + 1].isPreview else { return nil }
+        return steps[step + 1].groupIndex
+    }
+
+    func countsDown(beforeLeaving step: Int) -> Bool {
+        step + 1 >= steps.count || !steps[step + 1].isPreview
     }
 
     mutating func start(now: Date) -> [PlayerEvent] {
@@ -64,6 +90,17 @@ struct SessionPlayer: Equatable {
         switch state {
         case .running(let step, _), .paused(let step, _):
             return events + enter(step: step + 1, plannedStart: now, now: now)
+        default:
+            return events
+        }
+    }
+
+    mutating func goTo(group: Int, now: Date) -> [PlayerEvent] {
+        guard let entry = steps.firstIndex(where: { $0.groupIndex == group }) else { return [] }
+        let events = tick(now: now)
+        switch state {
+        case .running, .paused:
+            return events + enter(step: entry, plannedStart: now, now: now)
         default:
             return events
         }

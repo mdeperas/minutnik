@@ -14,6 +14,7 @@ struct AppEnvironment {
     let music: MusicPlayer
     let settings: UserDefaults
     var about: Result<ReadingText, Error> = .failure(ReadingTextError.missingFile)
+    var launchSky: Duration = .zero
 
     static var current: AppEnvironment {
         #if targetEnvironment(simulator)
@@ -32,13 +33,19 @@ struct AppEnvironment {
             figures: FigureCatalog.bundled(),
             music: LoopMusicPlayer(),
             settings: .standard,
-            about: Result { try ReadingText.bundled() }
+            about: Result { try ReadingText.bundled() },
+            launchSky: .seconds(1.4)
         )
     }
 
     var musicTrack: MusicTrack {
         get { MusicTrack(stored: settings.string(forKey: MusicTrack.defaultsKey)) }
         nonmutating set { settings.set(newValue.rawValue, forKey: MusicTrack.defaultsKey) }
+    }
+
+    var palette: Palette {
+        get { Palette(stored: settings.string(forKey: Palette.defaultsKey)) }
+        nonmutating set { settings.set(newValue.rawValue, forKey: Palette.defaultsKey) }
     }
 
     func makeSession(_ set: ExerciseSet) -> SessionModel {

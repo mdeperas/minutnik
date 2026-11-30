@@ -11,6 +11,8 @@ struct BoxBreath: Equatable {
             case .holdFull, .holdEmpty: "Trzymaj"
             }
         }
+
+        var isHold: Bool { self == .holdFull || self == .holdEmpty }
     }
 
     static let stageDuration: TimeInterval = 4
@@ -52,10 +54,10 @@ struct HapticBeat: Equatable {
 
     static let countdownSeconds: TimeInterval = 3
 
-    static func at(step: Int, kind: PhaseKind, remaining: TimeInterval, duration: TimeInterval) -> HapticBeat? {
+    static func at(step: Int, breathes: Bool, countsDown: Bool = true, remaining: TimeInterval, duration: TimeInterval) -> HapticBeat? {
         guard remaining > 0 else { return nil }
-        if remaining <= countdownSeconds { return HapticBeat(step: step, mark: -Int(remaining.rounded(.up))) }
-        guard kind == .relaxation else { return HapticBeat(step: step, mark: 0) }
+        if countsDown, remaining <= countdownSeconds { return HapticBeat(step: step, mark: -Int(remaining.rounded(.up))) }
+        guard breathes else { return HapticBeat(step: step, mark: 0) }
         return HapticBeat(step: step, mark: BoxBreath(elapsed: duration - remaining).index)
     }
 

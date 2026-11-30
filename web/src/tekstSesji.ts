@@ -1,4 +1,5 @@
 import type { Grupa, Instrukcje, Zestaw } from './katalog';
+import { nazwaPodgladu } from './odtwarzacz';
 import { rodzajFazy } from './wyglad';
 
 export interface LiniaInstrukcji {
@@ -42,4 +43,16 @@ export function minutyZestawu(zestaw: Zestaw): string {
 export function minutySekundy(ms: number): string {
 	const sekundy = Math.ceil(Math.max(0, ms) / 1000);
 	return `${Math.floor(sekundy / 60)}:${String(sekundy % 60).padStart(2, '0')}`;
+}
+
+function czasGrupy(zestaw: Zestaw, indeks: number): string {
+	return minutySekundy(zestaw.grupy[indeks].fazy.reduce((suma, f) => suma + f.czasS, 0) * 1000);
+}
+
+export function zajawkaGrupy(zestaw: Zestaw, indeks: number): string {
+	return `${nazwaPodgladu}: ${zestaw.grupy[indeks].nazwa} · ${czasGrupy(zestaw, indeks)}`;
+}
+
+export function opisPodgladu(zestaw: Zestaw, indeks: number): string {
+	return `Ćwiczenie ${czasGrupy(zestaw, indeks)} · stuknij, by wstrzymać`;
 }

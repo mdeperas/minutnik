@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liczbaGrup, linieInstrukcji, minutyZestawu, minutySekundy, pozycjaGrupy } from './tekstSesji';
+import { liczbaGrup, linieInstrukcji, minutyZestawu, minutySekundy, opisPodgladu, pozycjaGrupy, zajawkaGrupy } from './tekstSesji';
 
 describe('tekst sesji', () => {
 	it('instrukcje w kolejności, „Jak” także przy „Napnij”, puste pominięte', () => {
@@ -19,5 +19,20 @@ describe('tekst sesji', () => {
 		const miesnie = { nazwa: 'g', fazy: [{ nazwa: 'Napinanie', czasS: 10 }, { nazwa: 'Rozluźnienie', czasS: 50 }] };
 		const zestaw = { nazwa: 'x', grupy: [krok('Wstęp'), miesnie, miesnie, krok('Powrót')] };
 		expect([0, 1, 2, 3].map((i) => pozycjaGrupy(zestaw, i))).toEqual([undefined, 'Grupa 1 z 2', 'Grupa 2 z 2', undefined]);
+	});
+});
+
+describe('zajawka i podgląd grupy', () => {
+	const zestaw = {
+		nazwa: 'Próba',
+		grupy: [
+			{ nazwa: 'A', fazy: [{ nazwa: 'Napinanie', czasS: 10 }] },
+			{ nazwa: 'Dłonie', fazy: [{ nazwa: 'Napinanie', czasS: 10 }, { nazwa: 'Rozluźnienie', czasS: 50 }] }
+		]
+	};
+
+	it('podaje nazwę i czas całej grupy', () => {
+		expect(zajawkaGrupy(zestaw, 1)).toBe('Następne: Dłonie · 1:00');
+		expect(opisPodgladu(zestaw, 1)).toBe('Ćwiczenie 1:00 · stuknij, by wstrzymać');
 	});
 });

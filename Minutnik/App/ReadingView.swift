@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReadingView: View {
     let text: Result<ReadingText, Error>
+    @Environment(\.palette) private var palette
 
     var body: some View {
         ScrollView {
@@ -13,7 +14,7 @@ struct ReadingView: View {
                     }
                     Text(text.source)
                         .font(.callout.italic())
-                        .foregroundStyle(Color(PhaseLook.secondaryText))
+                        .foregroundStyle(Color(palette.secondaryText))
                         .accessibilityIdentifier("reading.source")
                 case .failure(let error):
                     Text(error.localizedDescription).foregroundStyle(.red)
@@ -24,10 +25,10 @@ struct ReadingView: View {
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(StarrySky())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.black, for: .navigationBar)
+        .toolbarBackground(Color(palette.surface), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .loggedScreen("o-cwiczeniu")
     }
@@ -39,26 +40,27 @@ struct ReadingView: View {
 
 private struct ReadingSectionView: View {
     let section: ReadingSection
+    @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(section.heading)
                 .font(.title3.bold())
-                .foregroundStyle(Color(PhaseKind.tension.labelColor))
+                .foregroundStyle(Color(palette.look(.tension).label))
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(section.paragraphs.enumerated()), id: \.offset) { _, paragraph in
                 Text(paragraph)
             }
             ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("•").foregroundStyle(Color(PhaseKind.relaxation.ringColor)).accessibilityHidden(true)
+                    Text("•").foregroundStyle(Color(palette.look(.relaxation).stroke)).accessibilityHidden(true)
                     Text(point)
                 }
             }
         }
         .font(.body)
         .lineSpacing(5)
-        .foregroundStyle(.white.opacity(0.92))
+        .foregroundStyle(Color(palette.text))
         .fixedSize(horizontal: false, vertical: true)
     }
 }

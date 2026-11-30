@@ -8,11 +8,11 @@ test('rozluźnienie: oddychające kółko 4-3-2-1, pierścień i duży zegar faz
 	await page.goto('');
 	await page.getByRole('button', { name: /^12 grup/ }).click();
 	await przycisk(page, 'Start').click();
-	await przycisk(page, 'Pomiń').click();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('#sesja .faza')).toHaveText('Napinanie');
 	await expect(page.locator('#sesja .oddech')).toBeHidden();
-	await przycisk(page, 'Pomiń').click();
 	const oddech = page.locator('#sesja .oddech');
-	await expect(oddech).toBeVisible();
+	await expect(oddech).toBeVisible({ timeout: 10_000 });
 	await expect(page.locator('#sesja .oddech-faza')).toHaveText('Rozluźnienie');
 	await expect(page.locator('#sesja .oddech-zostalo')).toHaveText(/^0:\d\d$/);
 	await expect(page.locator('#sesja .faza')).toBeHidden();
@@ -33,7 +33,7 @@ test('stuknięcie w rycinę powiększa ją, drugie zwija', async ({ page }) => {
 	await page.goto('');
 	await page.getByRole('button', { name: /^12 grup/ }).click();
 	await przycisk(page, 'Start').click();
-	await przycisk(page, 'Pomiń').click();
+	await page.keyboard.press('ArrowRight');
 	const rycina = page.locator('#sesja .rycina');
 	await rycina.click();
 	await expect(rycina).toHaveClass(/powiekszona/);

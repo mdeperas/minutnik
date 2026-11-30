@@ -1,4 +1,4 @@
-import type { Krok } from './odtwarzacz';
+import { jestPodglad, type Krok } from './odtwarzacz';
 import { oddech } from './oddech';
 import { odliczaniePomiedzy, type Chwila, type Sygnal } from './sygnaly';
 import { rodzajFazy } from './wyglad';
@@ -12,13 +12,13 @@ export function wibracjaPoSygnale(sygnal: Sygnal | undefined): Wibracja | undefi
 }
 
 function zmianaEtapuOddechu(przed: Chwila, teraz: Chwila, krok: Krok): boolean {
-	if (rodzajFazy(krok.nazwa) !== 'rozluznienie') return false;
+	if (jestPodglad(krok) || rodzajFazy(krok.nazwa) !== 'rozluznienie') return false;
 	return oddech(krok.czasMs - teraz.zostalo).numer !== oddech(krok.czasMs - przed.zostalo).numer;
 }
 
 export function wibracjaPomiedzy(przed: Chwila | undefined, teraz: Chwila | undefined, kroki: readonly Krok[]): Wibracja | undefined {
 	if (!przed || !teraz || przed.krok !== teraz.krok || teraz.zostalo <= 0) return undefined;
-	if (odliczaniePomiedzy(przed, teraz) || zmianaEtapuOddechu(przed, teraz, kroki[teraz.krok])) return 'tik';
+	if (odliczaniePomiedzy(przed, teraz, kroki) || zmianaEtapuOddechu(przed, teraz, kroki[teraz.krok])) return 'tik';
 	return undefined;
 }
 

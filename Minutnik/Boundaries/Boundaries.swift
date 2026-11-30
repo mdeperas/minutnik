@@ -2,6 +2,7 @@ import Foundation
 
 enum Signal: Hashable {
     case phaseStarted(phaseIndex: Int)
+    case groupPreview
     case sessionFinished
     case countdown
 }

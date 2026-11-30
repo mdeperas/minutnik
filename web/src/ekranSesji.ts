@@ -1,17 +1,19 @@
 import { dataIso, wynikSesji, type Historia } from './historia';
 import type { Zestaw } from './katalog';
-import { Odtwarzacz, krokiZestawu, type Zdarzenie } from './odtwarzacz';
+import { Odtwarzacz, grupaZajawki, jestPodglad, krokiZestawu, liczbaFaz, type Zdarzenie } from './odtwarzacz';
 import type { Srodowisko } from './srodowisko';
 import { odliczaniePomiedzy, sygnalPoZmianie, type Chwila } from './sygnaly';
-import { pierscienOddechu } from './oddech';
+import { pierscienOddechu, type EtapOddechu } from './oddech';
 import { wibracjaPoSygnale, wibracjaPomiedzy } from './haptyka';
-import { linieInstrukcji, minutySekundy, pozycjaGrupy } from './tekstSesji';
+import { linieInstrukcji, minutySekundy, opisPodgladu, pozycjaGrupy, zajawkaGrupy } from './tekstSesji';
 import { svgRyciny } from './ryciny';
 import { widokSesji } from './widokSesji';
 import { glosnoscW, plikSciezki, wyciszanieSekundy, type Sciezka } from './muzyka';
-import { rodzajFazy, wygladFazy, wyroznia } from './wyglad';
+import { rodzajFazy, wygladEtapu, wygladFazy, wyroznia, type RodzajFazy } from './wyglad';
+import { grupyKaruzeli, kierunekKlawisza, sasiedniaGrupa, type Kierunek } from './karuzela';
+import { podepnijKaruzele } from './gestKaruzeli';
 
-type Akcja = 'rycina' | 'muzyka' | 'start' | 'pauza' | 'wznow' | 'pomin' | 'przerwij' | 'koniec' | 'wroc';
+type Akcja = 'podglad' | 'rycina' | 'muzyka' | 'start' | 'pauza' | 'wznow' | 'poprzednie' | 'nastepne' | 'przerwij' | 'koniec' | 'wroc';
 
 export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement, srodowisko: Srodowisko, historia: Historia, zamknij: () => void): void {
 	const odtwarzacz = new Odtwarzacz(krokiZestawu(zestaw));
@@ -26,11 +28,12 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	const zostaloSesji = el<HTMLElement>('.zostalo-sesji');
 	const opis = el<HTMLDListElement>('.opis');
 	const rycina = el<HTMLElement>('.rycina');
+	const zajawka = el<HTMLElement>('.zajawka');
 	const uwagaEkranu = el<HTMLElement>('.uwaga-ekran');
 	const zaslona = el<HTMLElement>('.zaslona');
 	let zwinRycine: ReturnType<typeof setTimeout> | undefined;
 	const blokOddechu = el<HTMLElement>('.oddech');
-	const plucaOddechu = el<SVGCircleElement>('.pluca');
+	const plucaOddechu = el<SVGGElement>('.pluca');
 	const etapOddechu = el<HTMLElement>('.oddech-etap');
 	const fazaOddechu = el<HTMLElement>('.oddech-faza');
 	const zostaloOddechu = el<HTMLElement>('.oddech-zostalo');
@@ -44,13 +47,19 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	const plikMuzyki = plikSciezki(sciezka);
 	let muzykaWyciszona = false;
 	let glosnoscGrana = 0;
+	const sasiad = (kierunek: Kierunek) => el<HTMLElement>(`.slajd-sasiad[data-strona="${kierunek === 1 ? 'nastepna' : 'poprzednia'}"]`);
+	const strzalka = (kierunek: Kierunek) => przycisk(kierunek === 1 ? 'nastepne' : 'poprzednie');
+	const grupyWKaruzeli = grupyKaruzeli(odtwarzacz.kroki);
+	const kropki = el<HTMLElement>('.kropki');
+	kropki.replaceChildren(...grupyWKaruzeli.map(() => document.createElement('span')));
+	let pokazanaKaruzela = '';
 
 	el<HTMLElement>('.tytul').textContent = zestaw.nazwa;
 
 	const pokazInstrukcje = (krok: number) => {
 		const k = odtwarzacz.kroki[krok];
-		const f = zestaw.grupy[k.grupa].fazy[k.faza];
-		const rodzaj = rodzajFazy(k.nazwa);
+		const f = zestaw.grupy[k.grupa].fazy[k.faza ?? 0];
+		const rodzaj = rodzajFazy(f.nazwa);
 		opis.replaceChildren(
 			...linieInstrukcji(f.instrukcje).flatMap((linia) => {
 				const dt = document.createElement('dt');
@@ -98,9 +107,11 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		zostaloSesji.setAttribute('aria-label', `Cała sesja: ${sesjaZegar}`);
 		const krok = widok.krok;
 		ekran.dataset.stan = krok === undefined ? 'koniec' : stan.rodzaj;
+		rysujKaruzele(krok === undefined ? undefined : odtwarzacz.kroki[krok].grupa);
 		if (krok === undefined) {
 			cyfry.textContent = widok.napisKonca ?? '';
 			faza.textContent = '';
+			zajawka.hidden = true;
 			rycina.hidden = true;
 			blokOddechu.hidden = true;
 			ekran.dataset.oddech = 'false';
@@ -115,14 +126,73 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 			pokazInstrukcje(krok);
 		}
 		const k = odtwarzacz.kroki[krok];
+		const podglad = jestPodglad(k);
 		const zostalo = stan.rodzaj === 'gotowy' ? k.czasMs : odtwarzacz.zostaloWFazie(teraz);
-		const wyglad = wygladFazy(k.nazwa, zostalo, k.czasMs, srodowisko.ograniczRuch());
+		const wyglad = wygladFazy(k.nazwa, zostalo, k.czasMs, srodowisko.ograniczRuch() || podglad);
+		ekran.dataset.podglad = String(podglad);
+		const grupaNastepna = stan.rodzaj === 'gotowy' ? undefined : grupaZajawki(odtwarzacz.kroki, krok);
+		const napisZajawki = podglad ? opisPodgladu(zestaw, k.grupa) : grupaNastepna === undefined ? '' : zajawkaGrupy(zestaw, grupaNastepna);
+		zajawka.hidden = !napisZajawki;
+		if (zajawka.textContent !== napisZajawki) zajawka.textContent = napisZajawki;
 		ekran.dataset.faza = wyglad.rodzaj;
 		cyfry.textContent = wyglad.cyfry;
 		cyfry.setAttribute('aria-label', `Zostało ${minutySekundy(zostalo)}`);
 		postep.style.strokeDashoffset = String(1 - wyglad.zostaloObwodu);
 		svg.style.setProperty('--skala', String(wyglad.skala));
-		rysujOddech(wyglad.rodzaj === 'rozluznienie' && stan.rodzaj !== 'gotowy', k.czasMs - zostalo, k.nazwa, zostalo, wyglad.zostaloObwodu);
+		const etap = rysujOddech(wyglad.rodzaj === 'rozluznienie' && stan.rodzaj !== 'gotowy' && !podglad, k.czasMs - zostalo, k.nazwa, zostalo, wyglad.zostaloObwodu);
+		pokazEtap(wyglad.rodzaj, etap);
+	};
+
+	const pokazEtap = (rodzaj: RodzajFazy, etap: EtapOddechu | undefined) => {
+		const { kolor, obrys, cwiartka } = wygladEtapu(rodzaj, etap);
+		const atrybuty = { kolor, obrys: String(obrys), cwiartka: cwiartka === undefined ? '' : String(cwiartka) };
+		for (const [nazwa, wartosc] of Object.entries(atrybuty)) if (ekran.dataset[nazwa] !== wartosc) ekran.dataset[nazwa] = wartosc;
+	};
+
+	const grupaTeraz = () => {
+		const stan = odtwarzacz.stan;
+		return stan.rodzaj === 'trwa' || stan.rodzaj === 'pauza' ? odtwarzacz.kroki[stan.krok].grupa : undefined;
+	};
+
+	const celKaruzeli = (kierunek: Kierunek) => {
+		const grupa = grupaTeraz();
+		return grupa === undefined ? undefined : sasiedniaGrupa(odtwarzacz.kroki, grupa, kierunek);
+	};
+
+	const rysujKaruzele = (grupaWidoczna: number | undefined) => {
+		const klucz = `${grupaWidoczna}|${grupaTeraz()}`;
+		if (klucz === pokazanaKaruzela) return;
+		pokazanaKaruzela = klucz;
+		kropki.hidden = grupaWidoczna === undefined;
+		kropki.setAttribute('aria-label', `Ćwiczenie ${grupyWKaruzeli.indexOf(grupaWidoczna ?? -1) + 1} z ${grupyWKaruzeli.length}`);
+		[...kropki.children].forEach((kropka, i) => kropka.classList.toggle('biezaca', grupyWKaruzeli[i] === grupaWidoczna));
+		for (const kierunek of [-1, 1] as const) {
+			const cel = celKaruzeli(kierunek);
+			strzalka(kierunek).hidden = cel === undefined;
+			sasiad(kierunek).hidden = cel === undefined;
+			sasiad(kierunek).firstElementChild!.textContent = cel === undefined ? '' : zestaw.grupy[cel].nazwa;
+		}
+	};
+
+	const karuzela = podepnijKaruzele(el('.karuzela'), el('.tasma'), {
+		przejscie: (kierunek) => {
+			const cel = celKaruzeli(kierunek);
+			if (cel === undefined) return undefined;
+			return () => {
+				if (!otwarta) return;
+				dzialaj((t) => odtwarzacz.idzDo(cel, t));
+				rysuj();
+			};
+		},
+		sasiad,
+		ograniczRuch: () => srodowisko.ograniczRuch()
+	});
+
+	const klawisz = (zdarzenie: KeyboardEvent) => {
+		const kierunek = kierunekKlawisza(zdarzenie.key);
+		if (kierunek === undefined || zdarzenie.altKey || zdarzenie.ctrlKey || zdarzenie.metaKey || zdarzenie.shiftKey) return;
+		zdarzenie.preventDefault();
+		karuzela.przewin(kierunek);
 	};
 
 	const obrocPierscien = () => {
@@ -152,10 +222,10 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		zwinRycine = setTimeout(schowajRycine, 2_500);
 	};
 
-	const rysujOddech = (widac: boolean, mineloMs: number, nazwaFazy: string, zostaloMs: number, zostaloObwodu: number) => {
+	const rysujOddech = (widac: boolean, mineloMs: number, nazwaFazy: string, zostaloMs: number, zostaloObwodu: number): EtapOddechu | undefined => {
 		blokOddechu.hidden = !widac;
 		ekran.dataset.oddech = String(widac);
-		if (!widac) return;
+		if (!widac) return undefined;
 		const o = pierscienOddechu(mineloMs, srodowisko.ograniczRuch());
 		cyfry.textContent = o.cyfry;
 		cyfry.setAttribute('aria-label', `${o.napis} ${o.cyfry}`);
@@ -167,6 +237,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		postepOddechu.style.strokeDashoffset = String(1 - zostaloObwodu);
 		svg.style.setProperty('--skala', '1');
 		plucaOddechu.style.setProperty('--oddech', String(o.pluca));
+		return o.etap;
 	};
 
 	const wSesji = () => odtwarzacz.stan.rodzaj === 'trwa' || odtwarzacz.stan.rodzaj === 'pauza';
@@ -192,7 +263,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	};
 
 	const zapiszWpis = (zdarzenia: Zdarzenie[], krokPrzed: number) => {
-		const wynik = wynikSesji(zdarzenia, krokPrzed, odtwarzacz.kroki.length);
+		const wynik = wynikSesji(zdarzenia, krokPrzed, odtwarzacz.kroki);
 		if (!wynik || !poczatek) return;
 		historia.dodaj({
 			setName: zestaw.nazwa,
@@ -200,7 +271,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 			endedAt: dataIso(srodowisko.data()),
 			completed: wynik.ukonczona,
 			phasesDone: wynik.fazy,
-			phasesTotal: odtwarzacz.kroki.length
+			phasesTotal: liczbaFaz(odtwarzacz.kroki)
 		});
 		poczatek = undefined;
 	};
@@ -227,7 +298,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 
 	const odliczaj = () => {
 		const chwila = chwilaTeraz();
-		const tik = odliczaniePomiedzy(ostatniaChwila, chwila);
+		const tik = odliczaniePomiedzy(ostatniaChwila, chwila, odtwarzacz.kroki);
 		if (tik) srodowisko.dzwiek.zagraj('odliczanie');
 		const wibracja = wibracjaPomiedzy(ostatniaChwila, chwila, odtwarzacz.kroki);
 		if (wibracja) srodowisko.wibracje.wibruj(wibracja);
@@ -259,11 +330,17 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		if (ekranTrzymany) srodowisko.ekran.pusc();
 		srodowisko.muzyka.zatrzymaj();
 		ekran.removeEventListener('click', klik);
+		document.removeEventListener('keydown', klawisz);
+		karuzela.odepnij();
 		ekran.hidden = true;
 		zamknij();
 	};
 
 	const akcje: Record<Akcja, () => void> = {
+		podglad: () => {
+			const stan = odtwarzacz.stan;
+			if (stan.rodzaj === 'trwa' && jestPodglad(odtwarzacz.kroki[stan.krok])) dzialaj((t) => odtwarzacz.pauza(t));
+		},
 		rycina: powiekszRycine,
 		muzyka: () => {
 			muzykaWyciszona = !muzykaWyciszona;
@@ -278,7 +355,8 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		},
 		pauza: () => dzialaj((t) => odtwarzacz.pauza(t)),
 		wznow: () => dzialaj((t) => odtwarzacz.wznow(t)),
-		pomin: () => dzialaj((t) => odtwarzacz.pomin(t)),
+		poprzednie: () => karuzela.przewin(-1),
+		nastepne: () => karuzela.przewin(1),
 		przerwij: () => dzialaj((t) => odtwarzacz.przerwij(t)),
 		koniec: wyjdz,
 		wroc: wyjdz
@@ -293,6 +371,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 
 	const przestanSluchac = srodowisko.poZmianieWidocznosci(poPowrocie);
 	ekran.addEventListener('click', klik);
+	document.addEventListener('keydown', klawisz);
 	uwagaEkranu.hidden = true;
 	pokazPrzelacznikMuzyki();
 	ekran.hidden = false;

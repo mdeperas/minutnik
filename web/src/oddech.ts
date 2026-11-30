@@ -38,6 +38,7 @@ export function skalaPluc(pelnosc: number, ograniczRuch: boolean): number {
 }
 
 export interface PierscienOddechu {
+	etap: EtapOddechu;
 	cyfry: string;
 	napis: string;
 	pluca: number;
@@ -45,6 +46,6 @@ export interface PierscienOddechu {
 
 export function pierscienOddechu(mineloMs: number, ograniczRuch: boolean): PierscienOddechu {
 	const o = oddech(mineloMs);
-	return { cyfry: String(o.sekunda), napis: o.napis, pluca: skalaPluc(o.pelnosc, ograniczRuch) };
+	return { etap: o.etap, cyfry: String(o.sekunda), napis: o.napis, pluca: skalaPluc(o.pelnosc, ograniczRuch) };
 }
 

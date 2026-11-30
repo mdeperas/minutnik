@@ -1,11 +1,15 @@
+import type { EtapOddechu } from './oddech';
+
 export type RodzajFazy = 'napinanie' | 'rozluznienie';
+
+export const odcienNapinania = 190;
 
 export const kolory = {
 	tlo: '#17181c',
 	tor: '#353841',
 	tekstDrugi: '#c1c3c8',
-	napinanieObwod: 'hsl(190 80% 64%)',
-	napinanieNapis: 'hsl(190 90% 84%)',
+	napinanieObwod: `hsl(${odcienNapinania} 80% 64%)`,
+	napinanieNapis: `hsl(${odcienNapinania} 90% 84%)`,
 	rozluznienie: '#8fbfa3'
 } as const;
 
@@ -47,4 +51,33 @@ export function wygladFazy(nazwa: string, zostaloMs: number, czasMs: number, ogr
 		skala: ograniczRuch ? 1 : napinanie ? 1 - zmiana : najmniejszaSkala + zmiana,
 		cyfry: cyfry(zostaloMs)
 	};
+}
+
+export const palety = ['noc', 'swit'] as const;
+export type Paleta = (typeof palety)[number];
+
+export const nazwyPalet: Record<Paleta, string> = { noc: 'Noc', swit: 'Świt' };
+
+export function odczytajPalete(tekst: string | null): Paleta {
+	return palety.find((p) => p === tekst) ?? 'noc';
+}
+
+export type KolorEtapu = 'napinanie' | 'wdech' | 'trzymaj' | 'wydech';
+
+export interface WygladEtapu {
+	kolor: KolorEtapu;
+	obrys: boolean;
+	cwiartka: number | undefined;
+}
+
+const etapyOddechu: Record<EtapOddechu, WygladEtapu> = {
+	wdech: { kolor: 'wdech', obrys: false, cwiartka: 0 },
+	pelne: { kolor: 'trzymaj', obrys: true, cwiartka: 1 },
+	wydech: { kolor: 'wydech', obrys: false, cwiartka: 2 },
+	puste: { kolor: 'trzymaj', obrys: true, cwiartka: 3 }
+};
+
+export function wygladEtapu(rodzaj: RodzajFazy, etap: EtapOddechu | undefined): WygladEtapu {
+	if (rodzaj === 'napinanie') return { kolor: 'napinanie', obrys: false, cwiartka: undefined };
+	return etap ? etapyOddechu[etap] : { kolor: 'wydech', obrys: false, cwiartka: undefined };
 }

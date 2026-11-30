@@ -19,11 +19,13 @@ for (const rozmiar of ekrany) {
 		await page.getByRole('button', { name: /^12 grup/ }).click();
 		const sesja = page.locator('#sesja');
 		await expect(sesja.locator('.opis dt').first()).toHaveText('Jak');
-		for (const [krok, akcja] of ['Start', 'Pomiń', 'Pomiń'].entries()) {
-			await sesja.getByRole('button', { name: akcja, exact: true }).click();
+		const kroki = [() => sesja.getByRole('button', { name: 'Start', exact: true }).click(), () => page.keyboard.press('ArrowRight'), () => page.keyboard.press('ArrowRight')];
+		for (const [krok, zrob] of kroki.entries()) {
+			await zrob();
+			await expect(sesja.locator('.tasma')).not.toHaveAttribute('style', /translate/);
 			wymiary = await bezPrzewijania(page);
 			expect(wymiary.wysokosc).toBeLessThanOrEqual(wymiary.okno);
-			const dol = await sesja.getByRole('button', { name: 'Pomiń', exact: true }).boundingBox();
+			const dol = await sesja.getByRole('button', { name: 'Przerwij', exact: true }).boundingBox();
 			expect(dol!.y + dol!.height).toBeLessThanOrEqual(rozmiar.height);
 			const pierscien = await sesja.locator('.pierscien').boundingBox();
 			expect(pierscien!.height).toBeGreaterThan(100);

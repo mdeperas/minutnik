@@ -1,16 +1,10 @@
 import SwiftUI
 
-extension Color {
-    init(_ look: LookColor) {
-        self.init(red: look.red, green: look.green, blue: look.blue)
-    }
-}
-
 struct PhaseRing: View {
     let look: PhaseLook
     let phaseName: String
     let remainingLabel: String
-    var spin: Double = 0
+    @Environment(\.palette) private var palette
 
     var body: some View {
         GeometryReader { geometry in
@@ -18,26 +12,25 @@ struct PhaseRing: View {
             let line = side * PhaseLook.ringLineFraction
             ZStack {
                 ZStack {
-                    Circle().stroke(Color(PhaseLook.track), lineWidth: line)
+                    Circle().stroke(Color(palette.track), lineWidth: line)
                     Circle()
                         .trim(from: 0, to: look.remainingFraction)
-                        .stroke(Color(look.kind.ringColor), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                        .stroke(Color(palette.look(look.kind).stroke), style: StrokeStyle(lineWidth: line, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 .padding(line / 2)
-                .rotationEffect(.degrees(spin))
                 .scaleEffect(look.scale)
                 .animation(.linear(duration: 0.25), value: look)
                 VStack(spacing: side * 0.03) {
                     Text(look.digits)
                         .font(.system(size: side * 0.24, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color(palette.text))
                         .accessibilityLabel(remainingLabel)
                         .accessibilityIdentifier("session.remainingPhase")
                     Text(phaseName.uppercased())
                         .font(.system(size: side * 0.06, weight: .bold))
                         .tracking(side * 0.06 * 0.04)
-                        .foregroundStyle(Color(look.kind.labelColor))
+                        .foregroundStyle(Color(palette.look(look.kind).label))
                         .accessibilityLabel(phaseName)
                         .accessibilityIdentifier("session.phase")
                 }

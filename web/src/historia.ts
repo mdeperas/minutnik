@@ -1,4 +1,4 @@
-import type { Zdarzenie } from './odtwarzacz';
+import { fazyPrzed, liczbaFaz, type Krok, type Zdarzenie } from './odtwarzacz';
 
 export interface Wpis {
 	setName: string;
@@ -50,11 +50,11 @@ export function dekodujHistorie(tekst: string): Wpis[] {
 	});
 }
 
-export function wynikSesji(zdarzenia: Zdarzenie[], krokPrzed: number, wszystkie: number): { ukonczona: boolean; fazy: number } | undefined {
-	if (zdarzenia.some((z) => z.rodzaj === 'koniec')) return { ukonczona: true, fazy: wszystkie };
+export function wynikSesji(zdarzenia: Zdarzenie[], krokPrzed: number, kroki: readonly Krok[]): { ukonczona: boolean; fazy: number } | undefined {
+	if (zdarzenia.some((z) => z.rodzaj === 'koniec')) return { ukonczona: true, fazy: liczbaFaz(kroki) };
 	if (!zdarzenia.some((z) => z.rodzaj === 'przerwana')) return undefined;
 	const ostatniaFaza = zdarzenia.filter((z) => z.rodzaj === 'faza').at(-1);
-	return { ukonczona: false, fazy: ostatniaFaza?.rodzaj === 'faza' ? ostatniaFaza.krok : krokPrzed };
+	return { ukonczona: false, fazy: fazyPrzed(kroki, ostatniaFaza?.rodzaj === 'faza' ? ostatniaFaza.krok : krokPrzed) };
 }
 
 export function opisWpisu(wpis: Wpis): string {

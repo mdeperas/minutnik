@@ -3,7 +3,8 @@
 Czysty typ (`Minutnik/Player/SessionPlayer.swift`), bez zegara, dźwięku i timerów. Każda akcja dostaje `now: Date`
 i zwraca listę zdarzeń; granice (chapter 4+) tylko wołają `tick(now:)` i reagują na zdarzenia.
 
-Kroki = fazy zestawu spłaszczone po kolei (grupa × faza, czas z `czasS`). Zegar: początek fazy (`startedAt`),
+Kroki = fazy zestawu spłaszczone po kolei (grupa × faza, czas z `czasS`), a przed każdą grupą poza pierwszą (i poza
+pustą) **podgląd grupy**: krok 5 s bez fazy (`phaseIndex == nil` / `faza: null`, `PlayerStep.previewSeconds` / `podgladMs`). Zegar: początek fazy (`startedAt`),
 nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje dokładnie tam (bez dryfu).
 
 ## Stany
@@ -32,7 +33,55 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
 | trwa / pauza | `stop` | przerwany | `sessionStopped(now)` |
 | inne pary | dowolna | bez zmian | — |
 
+| trwa / pauza | `goTo(group:)` / `idzDo(grupa)` | trwa, krok wejścia grupy od `now` (pauza zdjęta): podgląd grupy, a dla pierwszej grupy jej 1. faza | nadrabianie + `phaseStarted(wejście, now)` |
+| dowolny | `goTo` poza zakresem grup (np. −1, liczba grup) albo na pustą grupę | bez zmian | — |
+
 `start` tylko z gotowego; nowa sesja = nowy `SessionPlayer`.
+
+## Podgląd grupy i zajawka (etap 1 karuzeli)
+
+- Podgląd jest zwykłym krokiem osi czasu: kończy się sam po 5 s i grupa rusza z planowego końca (bez dryfu), więc działa
+  przy zablokowanym ekranie tak samo jak fazy. Pauza, nadrabianie, `upcomingPhaseEnds`, „Zostało” sesji liczą go jak każdy krok.
+- Ekran podglądu: nagłówek z nazwą i „Grupa N z M” nadchodzącej grupy, pierścień „NASTĘPNE” z odliczaniem do startu (bez skali i oddechu),
+  rycina napięcia grupy, instrukcje jej 1. fazy, linia „Ćwiczenie m:ss · stuknij, by wstrzymać”. Stuknięcie = zwykła pauza (tylko gdy trwa podgląd).
+- Zajawka: w ostatniej fazie grupy, po której idzie podgląd, linia „Następne: <grupa> · m:ss” (czas całej grupy).
+  Ostatnia grupa i ekran przed startem — bez zajawki (`upcomingGroup(after:)` / `grupaZajawki`).
+- Sygnały: wejście w podgląd = osobny ton (`.groupPreview` / `podglad`, 523 Hz); odliczanie 3-2-1 **nie** gra przed wejściem w podgląd
+  (`countsDown(beforeLeaving:)` / `odliczaPrzedKoncem`), gra w podglądzie przed startem grupy. Haptyka tak samo (podwójne stuknięcie na wejściu,
+  odliczanie tylko przed fazą, w podglądzie bez oddechu).
+- Powiadomienia: baner „Następne: <grupa>” na wejściu w podgląd; koniec podglądu bez osobnego banera (grupa już zapowiedziana).
+- Muzyka gra w podglądzie jak w fazie (stan „trwa”).
+- Historia: „K z N faz” liczy tylko fazy (`phaseCount`, `phasesBefore(step:)` / `liczbaFaz`, `fazyPrzed`); przerwanie w podglądzie = fazy przed nim.
+- `goTo`/`idzDo` pod przyszłą karuzelę (etapy 2–3).
+
+## Karuzela grup w PWA (etap 2)
+
+- PWA nie ma „Pomiń”: między grupami (ćwiczeniami) przechodzi się gestem. Przeciągnięcie w lewo = następna grupa, w prawo = poprzednia;
+  cel to sąsiednia niepusta grupa (`sasiedniaGrupa`, `web/src/karuzela.ts`), a ruch idzie przez `idzDo`, więc ląduje na podglądzie grupy
+  (pierwsza grupa: jej 1. faza) i zdejmuje pauzę. W obrębie grupy fazy biegną same.
+- Gest (`web/src/gestKaruzeli.ts`, pointer events, działa też myszą): karta jedzie za palcem dopiero po 8 px w poziomie (pion zostaje dla przewijania);
+  przejście, gdy przesunięcie ≥ ¼ szerokości albo machnięcie ≥ 0,4 px/ms na ≥ 24 px w tę samą stronę (`kierunekPrzesuniecia`), inaczej karta wraca.
+  Na pierwszej/ostatniej grupie karta stawia opór (¼ ruchu). Kliknięcie po przeciągnięciu jest tłumione, żeby gest w podglądzie nie wstrzymywał sesji.
+- Krokowość: kropki pod nazwą zestawu (jedna na niepustą grupę), krawędzie kart sąsiadów przy brzegach ekranu z nazwą grupy w trakcie gestu,
+  subtelne strzałki ‹ › (przyciski „Poprzednie ćwiczenie”/„Następne ćwiczenie” dla czytnika), klawisze ← →. Brak sąsiada = brak strzałki i krawędzi.
+- Przed Startem i po końcu karuzela stoi (`idzDo` działa tylko w trwa/pauza). Reduced motion: przejście bez przesuwu taśmy.
+- Pasek fazy (obwód pierścienia) nie ma przejścia CSS na `stroke-dashoffset`: od pierwszej klatki fazy ma właściwą wartość, ubywa tylko z upływem czasu
+  (test `sesja.spec.ts`). Obrót pierścienia przy zmianie fazy zostaje (sygnał „kątem oka”), nie zmienia wartości paska.
+
+## Karuzela grup (iOS)
+
+- Zamiast „Pomiń” przesunięcie karty: w lewo = następna grupa, w prawo = poprzednia; ląduje przez `goTo` na podglądzie grupy
+  (pierwsza grupa: jej 1. faza), z sygnałem „teraz” i zdjętą pauzą. `SessionModel.skip` usunięty; `SessionPlayer.skip` zostaje jako reguła wspólna z PWA.
+- `GroupCarousel` (czysty typ): kolejność grup z kroków (puste pominięte, podgląd należy do swojej grupy), pozycja „N z M”, sąsiedzi.
+  Na pierwszej grupie nie ma „poprzedniej”, na ostatniej „następnej”.
+- `GroupSwipe`: karta idzie za palcem; przejście, gdy przesunięcie ≥ ¼ szerokości albo rzut (przewidywany koniec) ≥ ½ w tę samą stronę,
+  a ruch jest bardziej poziomy niż pionowy; inaczej karta wraca. W stronę, w którą się nie da, karta idzie z oporem (¼ ruchu palca).
+- Widok: kropki pod kartą (bieżąca biała), blade chevrony na krawędziach tylko tam, gdzie jest sąsiad. Animacja: karta wyjeżdża, grupa się zmienia,
+  nowa wjeżdża z drugiej strony; z Reduce Motion zmiana bez przesuwania.
+- Dostępność: kropki to element „Ćwiczenie, N z M”, regulowany (przesunięcie palcem w górę/dół w VoiceOver) i z akcjami „Następne”/„Poprzednie”;
+  klawiatura: ← / →.
+- Pierścienie (fazy, podglądu, oddechu, mały licznik) pojawiają się od razu z właściwą wartością — bez przenikania, obrotu i animacji wejścia
+  (`appearsAtOnce`: `.id` + `.transaction { $0.animation = nil }`); animuje się tylko upływ czasu. Przesunięcie: grupa docelowa ustalona przy puszczeniu palca, kolejny gest czeka do końca animacji.
 
 ## Wyjścia dla granic
 
@@ -65,7 +114,7 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
   https://developer.apple.com/documentation/avfaudio/responding-to-audio-route-changes
 - Powiadomienia: zgoda pytana przy starcie apki (ekran zestawów), banery bez dźwięku — dźwięk daje tylko apka, bez dublowania.
   Planowane z osi końców faz przy start/wznów/pomiń (tytuł = następna faza, na końcu „Koniec sesji”), kasowane przy pauzie,
-  przerwaniu i końcu sesji; PRM ma 24 fazy, poniżej limitu 64.
+  przerwaniu i końcu sesji; PRM ma 27 faz i 14 podglądów (banery tylko na końcach faz), poniżej limitu 64.
 - Live Activity: odłożona. Wymaga rozszerzenia widgetu (osobne App ID `com.md4ps.minutnik.widget`); na darmowym koncie
   rozszerzenia liczą się do limitu 3 apek (wg AltStore, niepotwierdzone przez Apple), więc zajęłoby ostatni wolny slot.
   Decyzja 2026-11-19: pominięta w MVP.
