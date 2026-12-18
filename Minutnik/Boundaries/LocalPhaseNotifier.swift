@@ -48,10 +48,12 @@ final class LocalPhaseNotifier: PhaseNotifier {
     }
 
     private func add(_ alert: PhaseAlert, id: String) async {
+        guard let delay = alert.delay(after: Date()) else {
+            return Log.session.notice("powiadomienie po czasie, pominięte")
+        }
         let content = UNMutableNotificationContent()
         content.title = alert.title
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: alert.at)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         } catch {

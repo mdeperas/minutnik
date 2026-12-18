@@ -49,10 +49,6 @@ export function odliczaPrzedKoncem(kroki: readonly Krok[], krok: number): boolea
 	return !jestPodglad(kroki[krok + 1]);
 }
 
-export function minioneFazy(zdarzenia: Zdarzenie[]): number {
-	return zdarzenia.filter((z) => z.rodzaj === 'faza').length;
-}
-
 export function sygnalPoZdarzeniach(zdarzenia: Zdarzenie[]): boolean {
 	return zdarzenia.some((z) => z.rodzaj !== 'przerwana');
 }
@@ -82,13 +78,6 @@ export class Odtwarzacz {
 		const s = this._stan;
 		if (s.rodzaj === 'pauza') this._stan = { rodzaj: 'trwa', krok: s.krok, poczatek: teraz - s.minelo };
 		return [];
-	}
-
-	pomin(teraz: number): Zdarzenie[] {
-		const zdarzenia = this.tik(teraz);
-		const s = this._stan;
-		if (s.rodzaj !== 'trwa' && s.rodzaj !== 'pauza') return zdarzenia;
-		return [...zdarzenia, ...this.wejdz(s.krok + 1, teraz, teraz)];
 	}
 
 	idzDo(grupa: number, teraz: number): Zdarzenie[] {
@@ -138,6 +127,10 @@ export class Odtwarzacz {
 			o += k.czasMs;
 			return { krok: s.krok + i, o };
 		});
+	}
+
+	get czasCalosci(): number {
+		return this.czasOd(0);
 	}
 
 	private czasOd(pierwszy: number): number {

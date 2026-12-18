@@ -4,7 +4,8 @@ import XCTest
 @MainActor
 final class ManualClock: SessionClock {
     private(set) var now: Date
-    private var onTick: (@MainActor () -> Void)?
+    private var onTick: (@MainActor @Sendable () -> Void)?
+    private(set) var tickInterval: TimeInterval?
 
     init(now: Date) { self.now = now }
 
@@ -15,8 +16,15 @@ final class ManualClock: SessionClock {
         onTick?()
     }
 
-    func startTicking(_ onTick: @escaping @MainActor () -> Void) { self.onTick = onTick }
-    func stopTicking() { onTick = nil }
+    func startTicking(every interval: TimeInterval, _ onTick: @escaping @MainActor @Sendable () -> Void) {
+        tickInterval = interval
+        self.onTick = onTick
+    }
+
+    func stopTicking() {
+        onTick = nil
+        tickInterval = nil
+    }
 }
 
 @MainActor
@@ -107,6 +115,20 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertEqual(haptics.played.count, before + 1)
     }
 
+    func testNoHapticsInBackgroundAndNoCatchUpTapAfterReturning() {
+        model.start()
+        clock.advance(by: 1)
+        let before = haptics.played
+        model.sceneChanged(isActive: false)
+        for _ in 0..<20 { clock.advance(by: 1) }
+        XCTAssertEqual(haptics.played, before)
+        model.sceneChanged(isActive: true)
+        clock.advance(by: 0.5)
+        XCTAssertEqual(haptics.played, before)
+        clock.advance(by: 4)
+        XCTAssertEqual(haptics.played, before + [.breath])
+    }
+
     func testSessionEndTapsSuccessOnce() {
         model.start()
         for _ in 0..<195 { clock.advance(by: 1) }
@@ -150,8 +172,42 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertEqual(model.player.state, .finished)
         XCTAssertEqual(signals.plans.count, 1)
         XCTAssertEqual(signals.endedCount, 1)
-        XCTAssertEqual(notifier.pending, [])
         XCTAssertFalse(clock.isTicking)
+    }
+
+    func testNaturalEndLeavesFinalBannerForSystemToDeliver() {
+        model.start()
+        let cancelsBeforeEnd = notifier.cancelCount
+        clock.advance(by: 190)
+        XCTAssertEqual(model.player.state, .finished)
+        XCTAssertEqual(notifier.cancelCount, cancelsBeforeEnd)
+        XCTAssertEqual(notifier.pending.last, PhaseAlert(at: at(190), title: SessionModel.finishedTitle))
+    }
+
+    func testInactiveSceneTicksOncePerSecondAndReturnRestoresFastTicksAndSound() {
+        model.start()
+        XCTAssertEqual(clock.tickInterval, 0.25)
+        model.sceneChanged(isActive: false)
+        XCTAssertEqual(clock.tickInterval, 1)
+        clock.advance(by: 12)
+        XCTAssertEqual(model.player.state, .running(step: 1, startedAt: at(10)))
+        XCTAssertEqual(signals.restoreCount, 0)
+        model.sceneChanged(isActive: true)
+        XCTAssertEqual(clock.tickInterval, 0.25)
+        XCTAssertEqual(signals.restoreCount, 1)
+        XCTAssertEqual(signals.plans.count, 1)
+    }
+
+    func testInactiveSceneDoesNotStartTicksWhilePausedAndResumeUsesSlowPace() {
+        model.start()
+        model.pause()
+        model.sceneChanged(isActive: false)
+        XCTAssertFalse(clock.isTicking)
+        model.sceneChanged(isActive: true)
+        XCTAssertEqual(signals.restoreCount, 0)
+        model.sceneChanged(isActive: false)
+        model.resume()
+        XCTAssertEqual(clock.tickInterval, 1)
     }
 
     func testPauseCancelsPlanResumeReplansFromNowWithoutSoundNow() {

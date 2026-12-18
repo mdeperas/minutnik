@@ -1,9 +1,14 @@
 #!/bin/bash
+# Instaluje wspólny przypominacz podpisów (bin/przypomnij-podpisy) i usuwa stare, osobne przypominacze apek.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-label="com.md4ps.minutnik.remind"
+label="com.md4ps.podpisy.remind"
 cel="$HOME/Library/LaunchAgents/$label.plist"
-mkdir -p "$HOME/Library/Logs/Minutnik"
+mkdir -p "$HOME/Library/Logs/Podpisy"
+for stary in com.md4ps.minutnik.remind com.md4ps.bak.remind; do
+  launchctl bootout "gui/$(id -u)/$stary" 2>/dev/null || true
+  rm -f "$HOME/Library/LaunchAgents/$stary.plist"
+done
 sed -e "s|__REPO__|$PWD|g" -e "s|__HOME__|$HOME|g" "bin/$label.plist" > "$cel"
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$cel"

@@ -13,7 +13,7 @@ Struktura: plik → zestawy → grupy → fazy. Fazy wykonuje się po kolei, ka�
 | `grupy[].nazwa` | tekst | Np. „Przedramiona”. |
 | `grupy[].fazy[]` | lista | Fazy grupy w kolejności; dowolna liczba i nazwy. |
 | `fazy[].nazwa` | tekst | Np. „Napinanie”. |
-| `fazy[].czasS` | liczba | Domyślny czas fazy w sekundach. |
+| `fazy[].czasS` | liczba | Domyślny czas fazy w sekundach, większy od zera. |
 | `fazy[].instrukcje` | obiekt, opcjonalny | Teksty: `jak`, `napnij`, `uwaga`, `pusc`, `poczuj` — każdy opcjonalny. |
 
 PRM: jeden zestaw „12 grup” = krok „Wstęp” (faza „Wstęp” 30 s), 12 grup mięśni z dwiema fazami — „Napinanie” 10 s (`jak`, `napnij`, `uwaga`) i „Rozluźnienie” 50 s (`pusc`, `poczuj`), potem „Pełny relaks” (faza „Relaks” 2 min) i „Powrót” (faza „Powrót” 30 s); kroki bez napinania mają tekst w `jak`.

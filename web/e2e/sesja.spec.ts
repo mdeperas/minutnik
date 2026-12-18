@@ -33,6 +33,7 @@ test('sesja: Start, Pauza, następne ćwiczenie zdejmuje pauzę, Wznów, Przerwi
 	await przycisk(page, 'Pauza').click();
 	await przycisk(page, 'Wznów').click();
 	await expect(przycisk(page, 'Pomiń')).toHaveCount(0);
+	await przycisk(page, 'Pauza').click();
 	await przycisk(page, 'Przerwij').click();
 	await przycisk(page, 'Wróć do listy').click();
 	await expect(page.getByRole('list', { name: 'Zestawy' })).toBeVisible();
@@ -70,9 +71,13 @@ test('w sesji nie ma Wróć: z pauzy Przerwij i Wróć do listy wracają do star
 	await expect(page.locator('#sesja')).toBeHidden();
 });
 
-test('Przerwij w sesji kończy ją bez pytania', async ({ page }) => {
+test('w trakcie nie ma Przerwij, Wznów leży tam, gdzie Pauza, a Przerwij z pauzy kończy bez pytania', async ({ page }) => {
 	await otworz(page, 1);
 	await przycisk(page, 'Start').click();
+	await expect(przycisk(page, 'Przerwij')).toBeHidden();
+	const pauza = await przycisk(page, 'Pauza').boundingBox();
+	await przycisk(page, 'Pauza').click();
+	expect(await przycisk(page, 'Wznów').boundingBox()).toEqual(pauza);
 	await przycisk(page, 'Przerwij').click();
 	await expect(page.locator('#sesja .cyfry')).toHaveText('Przerwano');
 	await expect(przycisk(page, 'Wróć do listy')).toBeVisible();

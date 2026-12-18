@@ -4,6 +4,7 @@ import AVFoundation
 final class ToneSignalPlayer: SignalPlayer {
     private static let silenceAfterLastSignal: TimeInterval = 3
     private static let staleAfter: TimeInterval = 0.5
+    private static let activationRetryDelays: [TimeInterval] = [1, 2, 4, 8]
 
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
@@ -26,7 +27,7 @@ final class ToneSignalPlayer: SignalPlayer {
     func plan(_ signals: [ScheduledSignal]) {
         generation += 1
         planned = signals
-        guard activate() else { return }
+        guard activate() else { return retryActivation(of: generation) }
         schedule(signals)
     }
 
@@ -63,6 +64,33 @@ final class ToneSignalPlayer: SignalPlayer {
         }
     }
 
+    func restoreIfSilent() {
+        guard !planned.isEmpty, !engine.isRunning else { return }
+        Log.sound.notice("powrót na ekran bez dźwięku, włączam od nowa")
+        activateOrRetry()
+    }
+
+    private func activateOrRetry() {
+        if !activateAndScheduleRemaining() { retryActivation(of: generation) }
+    }
+
+    private func retryActivation(of current: Int, attempt: Int = 0) {
+        guard attempt < Self.activationRetryDelays.count else {
+            return Log.sound.error("dźwięk nie ruszył po \(attempt, privacy: .public) próbach")
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.activationRetryDelays[attempt]))
+            guard let self, current == self.generation else { return }
+            if !self.activateAndScheduleRemaining() { self.retryActivation(of: current, attempt: attempt + 1) }
+        }
+    }
+
+    private func activateAndScheduleRemaining() -> Bool {
+        guard activate() else { return false }
+        schedule(planned.filter { $0.at.timeIntervalSinceNow > 0 })
+        return true
+    }
+
     private func deactivate() {
         planned = []
         node.stop()
@@ -97,7 +125,6 @@ final class ToneSignalPlayer: SignalPlayer {
     private func rescheduleAfterConfigurationChange() {
         guard !planned.isEmpty else { return }
         Log.sound.notice("zmiana konfiguracji audio, planuję od nowa")
-        guard activate() else { return }
-        schedule(planned.filter { $0.at.timeIntervalSinceNow > 0 })
+        activateOrRetry()
     }
 }

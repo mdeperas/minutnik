@@ -79,16 +79,6 @@ struct SessionPlayer: Equatable {
         return []
     }
 
-    mutating func skip(now: Date) -> [PlayerEvent] {
-        let events = tick(now: now)
-        switch state {
-        case .running(let step, _), .paused(let step, _):
-            return events + enter(step: step + 1, plannedStart: now, now: now)
-        default:
-            return events
-        }
-    }
-
     mutating func goTo(group: Int, now: Date) -> [PlayerEvent] {
         guard let entry = steps.firstIndex(where: { $0.groupIndex == group }) else { return [] }
         let events = tick(now: now)
@@ -148,6 +138,8 @@ struct SessionPlayer: Equatable {
             return PhaseEnd(step: index, at: at)
         }
     }
+
+    var totalDuration: TimeInterval { durationOfSteps(from: 0) }
 
     private func durationOfSteps(from first: Int) -> TimeInterval {
         steps.dropFirst(first).reduce(0) { $0 + $1.duration }

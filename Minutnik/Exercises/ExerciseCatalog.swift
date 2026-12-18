@@ -74,6 +74,18 @@ struct ExercisePhase: Decodable, Equatable {
     }
 }
 
+extension ExercisePhase {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        durationSeconds = try container.decode(Int.self, forKey: .durationSeconds)
+        guard durationSeconds > 0 else {
+            throw ExerciseCatalogError.malformed("czas fazy musi być większy od zera w \((container.codingPath + [CodingKeys.durationSeconds]).readablePath)")
+        }
+        instructions = try container.decodeIfPresent(PhaseInstructions.self, forKey: .instructions)
+    }
+}
+
 struct PhaseInstructions: Decodable, Equatable {
     let how: String?
     let tense: String?

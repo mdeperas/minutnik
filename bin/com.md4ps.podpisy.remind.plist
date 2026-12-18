@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.md4ps.minutnik.remind</string>
+  <string>com.md4ps.podpisy.remind</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>__REPO__/bin/remind.sh</string>
+    <string>__REPO__/bin/przypomnij-podpisy</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>
@@ -17,8 +17,8 @@
   <key>RunAtLoad</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>__HOME__/Library/Logs/Minutnik/remind.log</string>
+  <string>__HOME__/Library/Logs/Podpisy/remind.log</string>
   <key>StandardErrorPath</key>
-  <string>__HOME__/Library/Logs/Minutnik/remind.log</string>
+  <string>__HOME__/Library/Logs/Podpisy/remind.log</string>
 </dict>
 </plist>

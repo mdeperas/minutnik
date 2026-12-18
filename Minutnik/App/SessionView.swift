@@ -5,6 +5,7 @@ struct SessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.palette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
     @State private var figureZoomed = false
     @State private var zoomToken = 0
     @State private var instructionsExpanded = false
@@ -51,6 +52,7 @@ struct SessionView: View {
         .onKeyPress(.leftArrow) { turnByKey(.previous) }
         .onKeyPress(.rightArrow) { turnByKey(.next) }
         .onAppear { cardFocused = true }
+        .onChange(of: scenePhase, initial: true) { _, phase in model.sceneChanged(isActive: phase == .active) }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
                 carouselDots
@@ -287,13 +289,17 @@ struct SessionView: View {
         case .ready:
             wideButton("Start", id: "session.start", prominent: true) { model.start() }
         case .running, .paused:
+            let paused = if case .paused = model.player.state { true } else { false }
             VStack(spacing: 12) {
-                if case .paused = model.player.state {
+                if paused {
                     wideButton("Wznów", id: "session.resume", prominent: true) { model.resume() }
                 } else {
                     wideButton("Pauza", id: "session.pause", prominent: true) { model.pause() }
                 }
                 wideButton("Przerwij", id: "session.stop", role: .destructive) { model.stop() }
+                    .opacity(paused ? 1 : 0)
+                    .disabled(!paused)
+                    .accessibilityHidden(!paused)
             }
         case .finished, .stopped:
             wideButton("Wróć do listy", id: "session.done", prominent: true) { dismiss() }

@@ -10,14 +10,6 @@ final class AudioSessionEventMappingTests: XCTestCase {
         XCTAssertEqual(AudioSessionEventMapping.interruption([AVAudioSessionInterruptionTypeKey: began]), .interruptionBegan)
     }
 
-    func testInterruptionFromAppSuspensionIsIgnored() {
-        let info: [AnyHashable: Any] = [
-            AVAudioSessionInterruptionTypeKey: began,
-            AVAudioSessionInterruptionReasonKey: AVAudioSession.InterruptionReason.appWasSuspended.rawValue,
-        ]
-        XCTAssertNil(AudioSessionEventMapping.interruption(info))
-    }
-
     func testInterruptionEndedCarriesShouldResume() {
         let resume: [AnyHashable: Any] = [
             AVAudioSessionInterruptionTypeKey: ended,

@@ -2,15 +2,18 @@ import type { Zestaw } from './katalog';
 import { Odtwarzacz, grupaZajawki, jestPodglad, krokiZestawu, type Zdarzenie } from './odtwarzacz';
 import type { Srodowisko } from './srodowisko';
 import { odliczaniePomiedzy, sygnalPoZmianie, type Chwila } from './sygnaly';
-import { pierscienOddechu, type EtapOddechu } from './oddech';
+import { pierscienOddechu, type EtapOddechu, type PierscienOddechu } from './oddech';
 import { wibracjaPoSygnale, wibracjaPomiedzy } from './haptyka';
 import { linieInstrukcji, minutySekundy, opisPodgladu, pozycjaGrupy, zajawkaGrupy } from './tekstSesji';
 import { svgRyciny } from './ryciny';
-import { widokSesji } from './widokSesji';
+import { widokSesji, type WidokSesji } from './widokSesji';
 import { glosnoscW, plikSciezki, wyciszanieSekundy, type Sciezka } from './muzyka';
 import { rodzajFazy, wygladEtapu, wygladFazy, wyroznia, type RodzajFazy } from './wyglad';
 import { grupyKaruzeli, kierunekKlawisza, sasiedniaGrupa, type Kierunek } from './karuzela';
 import { podepnijKaruzele } from './gestKaruzeli';
+import { pamiecStylu, ustawAtrybut, ustawDane, ustawTekst, ustawUkryty, zaokraglij } from './zapisDom';
+
+const odstepRysowaniaMs = 33;
 
 type Akcja = 'podglad' | 'rycina' | 'muzyka' | 'start' | 'pauza' | 'wznow' | 'poprzednie' | 'nastepne' | 'przerwij' | 'koniec' | 'wroc';
 
@@ -18,6 +21,10 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	const odtwarzacz = new Odtwarzacz(krokiZestawu(zestaw));
 	const el = <T extends Element>(selektor: string) => ekran.querySelector<T>(selektor)!;
 	const przycisk = (akcja: Akcja) => el<HTMLButtonElement>(`[data-akcja="${akcja}"]`);
+	type AkcjaWidoku = keyof WidokSesji['przyciski'];
+	const przyciski = Object.fromEntries(
+		Object.keys(widokSesji(odtwarzacz.stan).przyciski).map((akcja) => [akcja, przycisk(akcja as AkcjaWidoku)])
+	) as Record<AkcjaWidoku, HTMLButtonElement>;
 	const svg = el<SVGSVGElement>('.pierscien svg');
 	const postep = el<SVGCircleElement>('.postep');
 	const cyfry = el<HTMLElement>('.cyfry');
@@ -41,6 +48,8 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	let otwarta = true;
 	let ekranTrzymany = false;
 	let ostatniaChwila: Chwila | undefined;
+	let petlaChodzi = false;
+	let narysowano = -Infinity;
 	const przelacznikMuzyki = el<HTMLButtonElement>('.muzyka-przelacz');
 	const plikMuzyki = plikSciezki(sciezka);
 	let muzykaWyciszona = false;
@@ -51,6 +60,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	const kropki = el<HTMLElement>('.kropki');
 	kropki.replaceChildren(...grupyWKaruzeli.map(() => document.createElement('span')));
 	let pokazanaKaruzela = '';
+	const ustawStyl = pamiecStylu();
 
 	el<HTMLElement>('.tytul').textContent = zestaw.nazwa;
 
@@ -99,23 +109,24 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		const teraz = srodowisko.teraz();
 		const stan = odtwarzacz.stan;
 		const widok = widokSesji(stan);
-		for (const [akcja, widac] of Object.entries(widok.przyciski)) przycisk(akcja as Akcja).hidden = !widac;
+		for (const [akcja, widac] of Object.entries(widok.przyciski)) ustawUkryty(przyciski[akcja as AkcjaWidoku], !widac);
+		przycisk('przerwij').classList.toggle('miejsce', widok.miejsceNaPrzerwij);
 		const sesjaZegar = minutySekundy(odtwarzacz.zostaloWSesji(teraz));
-		zostaloSesji.textContent = `Zostało ${sesjaZegar}`;
-		zostaloSesji.setAttribute('aria-label', `Cała sesja: ${sesjaZegar}`);
+		ustawTekst(zostaloSesji, `Zostało ${sesjaZegar}`);
+		ustawAtrybut(zostaloSesji, 'aria-label', `Cała sesja: ${sesjaZegar}`);
 		const krok = widok.krok;
-		ekran.dataset.stan = krok === undefined ? 'koniec' : stan.rodzaj;
+		ustawDane(ekran, 'stan', krok === undefined ? 'koniec' : stan.rodzaj);
 		rysujKaruzele(krok === undefined ? undefined : odtwarzacz.kroki[krok].grupa);
 		if (krok === undefined) {
-			cyfry.textContent = widok.napisKonca ?? '';
-			faza.textContent = '';
-			zajawka.hidden = true;
-			rycina.hidden = true;
-			blokOddechu.hidden = true;
-			ekran.dataset.oddech = 'false';
-			cyfry.removeAttribute('aria-label');
-			postep.style.strokeDashoffset = '1';
-			svg.style.removeProperty('--skala');
+			ustawTekst(cyfry, widok.napisKonca ?? '');
+			ustawTekst(faza, '');
+			ustawUkryty(zajawka, true);
+			ustawUkryty(rycina, true);
+			ustawUkryty(blokOddechu, true);
+			ustawDane(ekran, 'oddech', 'false');
+			ustawAtrybut(cyfry, 'aria-label', undefined);
+			ustawStyl(postep, 'stroke-dashoffset', '1');
+			ustawStyl(svg, '--skala', undefined);
 			return;
 		}
 		if (krok !== pokazanyKrok) {
@@ -127,24 +138,24 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		const podglad = jestPodglad(k);
 		const zostalo = stan.rodzaj === 'gotowy' ? k.czasMs : odtwarzacz.zostaloWFazie(teraz);
 		const wyglad = wygladFazy(k.nazwa, zostalo, k.czasMs, srodowisko.ograniczRuch() || podglad);
-		ekran.dataset.podglad = String(podglad);
+		ustawDane(ekran, 'podglad', String(podglad));
 		const grupaNastepna = stan.rodzaj === 'gotowy' ? undefined : grupaZajawki(odtwarzacz.kroki, krok);
 		const napisZajawki = podglad ? opisPodgladu(zestaw, k.grupa) : grupaNastepna === undefined ? '' : zajawkaGrupy(zestaw, grupaNastepna);
-		zajawka.hidden = !napisZajawki;
-		if (zajawka.textContent !== napisZajawki) zajawka.textContent = napisZajawki;
-		ekran.dataset.faza = wyglad.rodzaj;
-		cyfry.textContent = wyglad.cyfry;
-		cyfry.setAttribute('aria-label', `Zostało ${minutySekundy(zostalo)}`);
-		postep.style.strokeDashoffset = String(1 - wyglad.zostaloObwodu);
-		svg.style.setProperty('--skala', String(wyglad.skala));
-		const etap = rysujOddech(wyglad.rodzaj === 'rozluznienie' && stan.rodzaj !== 'gotowy' && !podglad, k.czasMs - zostalo, k.nazwa, zostalo, wyglad.zostaloObwodu);
-		pokazEtap(wyglad.rodzaj, etap);
+		ustawUkryty(zajawka, !napisZajawki);
+		ustawTekst(zajawka, napisZajawki);
+		ustawDane(ekran, 'faza', wyglad.rodzaj);
+		ustawStyl(postep, 'stroke-dashoffset', zaokraglij(1 - wyglad.zostaloObwodu));
+		const oddech = rysujOddech(wyglad.rodzaj === 'rozluznienie' && stan.rodzaj !== 'gotowy' && !podglad, k.czasMs - zostalo, k.nazwa, zostalo, wyglad.zostaloObwodu);
+		ustawTekst(cyfry, oddech ? oddech.cyfry : wyglad.cyfry);
+		ustawAtrybut(cyfry, 'aria-label', oddech ? `${oddech.napis} ${oddech.cyfry}` : `Zostało ${minutySekundy(zostalo)}`);
+		ustawStyl(svg, '--skala', oddech ? '1' : zaokraglij(wyglad.skala));
+		pokazEtap(wyglad.rodzaj, oddech?.etap);
 	};
 
 	const pokazEtap = (rodzaj: RodzajFazy, etap: EtapOddechu | undefined) => {
 		const { kolor, obrys, cwiartka } = wygladEtapu(rodzaj, etap);
 		const atrybuty = { kolor, obrys: String(obrys), cwiartka: cwiartka === undefined ? '' : String(cwiartka) };
-		for (const [nazwa, wartosc] of Object.entries(atrybuty)) if (ekran.dataset[nazwa] !== wartosc) ekran.dataset[nazwa] = wartosc;
+		for (const [nazwa, wartosc] of Object.entries(atrybuty)) ustawDane(ekran, nazwa, wartosc);
 	};
 
 	const grupaTeraz = () => {
@@ -220,22 +231,19 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		zwinRycine = setTimeout(schowajRycine, 2_500);
 	};
 
-	const rysujOddech = (widac: boolean, mineloMs: number, nazwaFazy: string, zostaloMs: number, zostaloObwodu: number): EtapOddechu | undefined => {
-		blokOddechu.hidden = !widac;
-		ekran.dataset.oddech = String(widac);
+	const rysujOddech = (widac: boolean, mineloMs: number, nazwaFazy: string, zostaloMs: number, zostaloObwodu: number): PierscienOddechu | undefined => {
+		ustawUkryty(blokOddechu, !widac);
+		ustawDane(ekran, 'oddech', String(widac));
 		if (!widac) return undefined;
 		const o = pierscienOddechu(mineloMs, srodowisko.ograniczRuch());
-		cyfry.textContent = o.cyfry;
-		cyfry.setAttribute('aria-label', `${o.napis} ${o.cyfry}`);
-		if (etapOddechu.textContent !== o.napis) etapOddechu.textContent = o.napis;
-		fazaOddechu.textContent = nazwaFazy;
+		ustawTekst(etapOddechu, o.napis);
+		ustawTekst(fazaOddechu, nazwaFazy);
 		const zegar = minutySekundy(zostaloMs);
-		zostaloOddechu.textContent = zegar;
-		zostaloOddechu.setAttribute('aria-label', `Zostało ${zegar}`);
-		postepOddechu.style.strokeDashoffset = String(1 - zostaloObwodu);
-		svg.style.setProperty('--skala', '1');
-		plucaOddechu.style.setProperty('--oddech', String(o.pluca));
-		return o.etap;
+		ustawTekst(zostaloOddechu, zegar);
+		ustawAtrybut(zostaloOddechu, 'aria-label', `Zostało ${zegar}`);
+		ustawStyl(postepOddechu, 'stroke-dashoffset', zaokraglij(1 - zostaloObwodu));
+		ustawStyl(plucaOddechu, '--oddech', zaokraglij(o.pluca, 2));
+		return o;
 	};
 
 	const wSesji = () => odtwarzacz.stan.rodzaj === 'trwa' || odtwarzacz.stan.rodzaj === 'pauza';
@@ -262,6 +270,7 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		if (wibracja) srodowisko.wibracje.wibruj(wibracja);
 		pilnujEkranu();
 		pilnujMuzyki();
+		uruchomPetle();
 	};
 
 	const chwilaTeraz = (): Chwila | undefined => {
@@ -279,14 +288,28 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	};
 
 	const petla = () => {
-		if (!otwarta) return;
+		if (!otwarta || !widokSesji(odtwarzacz.stan).zegarIdzie) {
+			petlaChodzi = false;
+			ostatniaChwila = chwilaTeraz();
+			return;
+		}
 		if (srodowisko.widoczna()) {
 			dzialaj((t) => odtwarzacz.tik(t));
 			odliczaj();
-			rysuj();
+			const teraz = srodowisko.teraz();
+			if (teraz - narysowano >= odstepRysowaniaMs || !widokSesji(odtwarzacz.stan).zegarIdzie) {
+				narysowano = teraz;
+				rysuj();
+			}
 		}
 		srodowisko.naKlatke(petla);
 	};
+
+	function uruchomPetle() {
+		if (petlaChodzi || !otwarta) return;
+		petlaChodzi = true;
+		srodowisko.naKlatke(petla);
+	}
 
 	const poPowrocie = () => {
 		if (!otwarta || !srodowisko.widoczna()) return;
@@ -349,5 +372,4 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	ekran.hidden = false;
 	rysuj();
 	przycisk('start').focus();
-	petla();
 }

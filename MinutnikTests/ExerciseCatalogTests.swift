@@ -46,6 +46,13 @@ final class ExerciseCatalogTests: XCTestCase {
         }
     }
 
+    func testPhaseWithoutPositiveTimeGivesReadableError() {
+        let data = Data(#"{"wersja": 1, "zestawy": [{"nazwa": "S", "grupy": [{"nazwa": "G", "fazy": [{"nazwa": "Wdech", "czasS": 0}]}]}]}"#.utf8)
+        XCTAssertThrowsError(try ExerciseCatalog.decode(data)) { error in
+            XCTAssertEqual(error.localizedDescription, "Błędny plik zestawów: czas fazy musi być większy od zera w zestawy[0].grupy[0].fazy[0].czasS")
+        }
+    }
+
     func testPhaseWithoutInstructionsDecodes() throws {
         let data = Data(#"{"wersja": 1, "zestawy": [{"nazwa": "S", "grupy": [{"nazwa": "G", "fazy": [{"nazwa": "Wdech", "czasS": 4}]}]}]}"#.utf8)
         let phase = try XCTUnwrap(ExerciseCatalog.decode(data).sets.first?.groups.first?.phases.first)

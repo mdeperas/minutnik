@@ -6,6 +6,7 @@ final class RecordingSignalPlayer: SignalPlayer {
     private(set) var plans: [[ScheduledSignal]] = []
     private(set) var pending: [ScheduledSignal] = []
     private(set) var endedCount = 0
+    private(set) var restoreCount = 0
 
     func plan(_ signals: [ScheduledSignal]) {
         plans.append(signals)
@@ -15,6 +16,8 @@ final class RecordingSignalPlayer: SignalPlayer {
     func cancelPlan() { pending = [] }
 
     func endSession() { endedCount += 1 }
+
+    func restoreIfSilent() { restoreCount += 1 }
 }
 
 @MainActor

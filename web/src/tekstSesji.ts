@@ -1,5 +1,5 @@
 import type { Grupa, Instrukcje, Zestaw } from './katalog';
-import { nazwaPodgladu } from './odtwarzacz';
+import { Odtwarzacz, krokiZestawu, nazwaPodgladu } from './odtwarzacz';
 import { rodzajFazy } from './wyglad';
 
 export interface LiniaInstrukcji {
@@ -36,8 +36,7 @@ export function liczbaGrup(ile: number): string {
 }
 
 export function minutyZestawu(zestaw: Zestaw): string {
-	const sekundy = zestaw.grupy.flatMap((g) => g.fazy).reduce((suma, f) => suma + f.czasS, 0);
-	return `${Math.ceil(sekundy / 60)} min`;
+	return `${Math.ceil(new Odtwarzacz(krokiZestawu(zestaw)).czasCalosci / 60_000)} min`;
 }
 
 export function minutySekundy(ms: number): string {

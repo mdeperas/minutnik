@@ -11,9 +11,9 @@ final class SessionE2ETests: XCTestCase {
         app.launch()
     }
 
-    private var card: XCUIElement { app.descendants(matching: .any)["session.card"] }
-    private var group: XCUIElement { app.staticTexts["session.group"] }
-    private var phase: XCUIElement { app.staticTexts["session.phase"] }
+    @MainActor private var card: XCUIElement { app.descendants(matching: .any)["session.card"] }
+    @MainActor private var group: XCUIElement { app.staticTexts["session.group"] }
+    @MainActor private var phase: XCUIElement { app.staticTexts["session.phase"] }
 
     @MainActor
     private func relaunch(timeScale: Int) {
@@ -45,7 +45,7 @@ final class SessionE2ETests: XCTestCase {
     func testListShowsSetsWithSummary() {
         let first = app.buttons["start.set.0"]
         XCTAssertTrue(first.waitForExistence(timeout: 5))
-        XCTAssertTrue(first.label.contains("12 grup · 15 min"), first.label)
+        XCTAssertTrue(first.label.contains("12 grup · 17 min"), first.label)
         XCTAssertFalse(app.buttons["start.set.1"].exists)
     }
 
@@ -74,6 +74,7 @@ final class SessionE2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["session.pause"].waitForExistence(timeout: 5))
         card.swipeRight()
         waitFor(app.staticTexts["session.groupPosition"], labelStartingWith: "Grupa 1 z 12", timeout: 5)
+        app.buttons["session.pause"].tap()
         app.buttons["session.stop"].tap()
         XCTAssertEqual(phase.label, "Przerwano")
         app.buttons["session.done"].tap()
@@ -81,11 +82,15 @@ final class SessionE2ETests: XCTestCase {
     }
 
     @MainActor
-    func testNoBackDuringSessionAndPauseLeadsBackToList() {
+    func testNoBackOrStopWhileRunningResumeTakesPauseSpotStopFromPause() {
         startFirstSet()
         XCTAssertEqual(app.navigationBars.buttons.count, 0)
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        let pauseFrame = app.buttons["session.pause"].frame
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons["session.resume"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["session.resume"].frame, pauseFrame)
+        XCTAssertTrue(app.buttons["session.stop"].isHittable)
         XCTAssertEqual(app.navigationBars.buttons.count, 0)
         app.buttons["session.stop"].tap()
         app.buttons["session.done"].tap()

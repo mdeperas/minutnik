@@ -42,6 +42,7 @@ test('ekran trzymany od Startu do Przerwij, następne ćwiczenie gra sygnał pod
 	await page.keyboard.press('ArrowRight');
 	await expect(sesja(page).locator('.faza')).toHaveText('Następne');
 	expect(await nagranie(page)).toMatchObject({ sygnaly: ['rozluznienie', 'podglad'], trzymania: 1, puszczenia: 0 });
+	await przycisk(page, 'Pauza').click();
 	await przycisk(page, 'Przerwij').click();
 	expect(await nagranie(page)).toMatchObject({ sygnaly: ['rozluznienie', 'podglad'], puszczenia: 1 });
 });

@@ -32,8 +32,6 @@ enum AudioSessionEventMapping {
               let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return nil }
         switch type {
         case .began:
-            let rawReason = info[AVAudioSessionInterruptionReasonKey] as? UInt
-            if rawReason.flatMap(AVAudioSession.InterruptionReason.init) == .appWasSuspended { return nil }
             return .interruptionBegan
         case .ended:
             let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)

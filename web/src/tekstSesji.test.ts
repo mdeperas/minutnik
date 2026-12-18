@@ -11,6 +11,8 @@ describe('tekst sesji', () => {
 	it('odmiana grup, pozycja, czas zestawu i zegar', () => {
 		expect([1, 2, 5, 12, 22, 112].map(liczbaGrup)).toEqual(['1 grupa', '2 grupy', '5 grup', '12 grup', '22 grupy', '112 grup']);
 		expect(minutyZestawu({ nazwa: 'x', grupy: [{ nazwa: 'a', fazy: [{ nazwa: 'Napinanie', czasS: 121 }] }] })).toBe('3 min');
+		const minuta = { nazwa: 'a', fazy: [{ nazwa: 'Napinanie', czasS: 60 }] };
+		expect(minutyZestawu({ nazwa: 'x', grupy: [minuta, minuta] })).toBe('3 min');
 		expect([minutySekundy(0), minutySekundy(714_001), minutySekundy(-5)]).toEqual(['0:00', '11:55', '0:00']);
 	});
 

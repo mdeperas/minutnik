@@ -15,6 +15,11 @@ struct ScheduledSignal: Equatable {
 struct PhaseAlert: Equatable {
     let at: Date
     let title: String
+
+    func delay(after now: Date) -> TimeInterval? {
+        let remaining = at.timeIntervalSince(now)
+        return remaining > 0 ? remaining : nil
+    }
 }
 
 enum HapticCue: Equatable {
@@ -33,7 +38,7 @@ enum AudioSessionEvent: Equatable {
 @MainActor
 protocol SessionClock: AnyObject {
     var now: Date { get }
-    func startTicking(_ onTick: @escaping @MainActor () -> Void)
+    func startTicking(every interval: TimeInterval, _ onTick: @escaping @MainActor @Sendable () -> Void)
     func stopTicking()
 }
 
@@ -42,6 +47,7 @@ protocol SignalPlayer: AnyObject {
     func plan(_ signals: [ScheduledSignal])
     func cancelPlan()
     func endSession()
+    func restoreIfSilent()
 }
 
 @MainActor

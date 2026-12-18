@@ -19,6 +19,7 @@ test('wybrana muzyka zostaje po ponownym starcie, gra w sesji, cichnie przy pauz
 	await sesja.getByRole('button', { name: 'Wznów', exact: true }).click();
 	await sesja.getByRole('button', { name: 'Wycisz muzykę' }).click();
 	await expect(sesja.getByRole('button', { name: 'Włącz muzykę' })).toHaveAttribute('aria-pressed', 'true');
+	await sesja.getByRole('button', { name: 'Pauza', exact: true }).click();
 	await sesja.getByRole('button', { name: 'Przerwij', exact: true }).click();
 	await sesja.getByRole('button', { name: 'Wróć do listy', exact: true }).click();
 	expect((await nagranie(page)).muzyka).toEqual(['graj muzyka/las.m4a', 'glosnosc 0.3', 'glosnosc 0', 'glosnosc 0.3', 'glosnosc 0', 'zatrzymaj']);

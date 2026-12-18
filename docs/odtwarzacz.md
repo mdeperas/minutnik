@@ -26,10 +26,8 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
 | trwa | `tick`, po końcu fazy | trwa, następny krok od **końca** poprzedniego | `phaseStarted(k+1, koniec)` |
 | trwa | `tick`, po końcu ostatniej | zakończony | `phaseStarted…`, `sessionFinished(koniec)` |
 | trwa | `tick` po długim tle (np. 3 min) | trwa w fazie, w której wypada `now` | `phaseStarted` za każdą przeskoczoną fazę z jej planowym czasem; ewentualnie `sessionFinished` |
-| trwa | `pause` | pauza (`pause`, `skip`, `stop` najpierw nadrabiają jak `tick`) | zdarzenia nadrabiania |
+| trwa | `pause` | pauza (`pause`, `goTo`, `stop` najpierw nadrabiają jak `tick`) | zdarzenia nadrabiania |
 | pauza | `resume` | trwa, początek = `now − minęło` | — |
-| trwa / pauza | `skip` | trwa, następny krok od `now` (pauza zdjęta) | `phaseStarted(k+1, now)` |
-| trwa / pauza | `skip` ostatniej fazy | zakończony | `sessionFinished(now)` |
 | trwa / pauza | `stop` | przerwany | `sessionStopped(now)` |
 | inne pary | dowolna | bez zmian | — |
 
@@ -70,7 +68,7 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
 ## Karuzela grup (iOS)
 
 - Zamiast „Pomiń” przesunięcie karty: w lewo = następna grupa, w prawo = poprzednia; ląduje przez `goTo` na podglądzie grupy
-  (pierwsza grupa: jej 1. faza), z sygnałem „teraz” i zdjętą pauzą. `SessionModel.skip` usunięty; `SessionPlayer.skip` zostaje jako reguła wspólna z PWA.
+  (pierwsza grupa: jej 1. faza), z sygnałem „teraz” i zdjętą pauzą. `skip`/`pomin` usunięte z modelu i z obu odtwarzaczy (2026-12-18).
 - `GroupCarousel` (czysty typ): kolejność grup z kroków (puste pominięte, podgląd należy do swojej grupy), pozycja „N z M”, sąsiedzi.
   Na pierwszej grupie nie ma „poprzedniej”, na ostatniej „następnej”.
 - `GroupSwipe`: karta idzie za palcem; przejście, gdy przesunięcie ≥ ¼ szerokości albo rzut (przewidywany koniec) ≥ ½ w tę samą stronę,
@@ -92,10 +90,10 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
 
 ## Dźwięk w tle (chapter 5)
 
-- `SessionModel` przy start/wznów/pomiń oddaje `ToneSignalPlayer.plan` całą oś: sygnał bieżącej fazy „teraz” (tylko start/pomiń)
+- `SessionModel` przy start/wznów/przesunięciu oddaje `ToneSignalPlayer.plan` całą oś: sygnał bieżącej fazy „teraz” (tylko start/przesunięcie)
   i sygnał na każdy koniec fazy z `upcomingPhaseEnds()`. Gracz zamienia daty na `AVAudioTime(hostTime:)` i robi
   `AVAudioPlayerNode.scheduleBuffer(_:at:)` — sygnały grają z osi audio, nie z tyknięć Timera. Tyknięcia tylko odświeżają ekran
-  i wykrywają koniec sesji. Pauza/przerwij → `cancelPlan`; koniec/przerwij/pauza → `endSession` (silnik i sesja audio gasną
+  i wykrywają koniec sesji: co 0,25 s przy aktywnej scenie, co 1 s poza nią (`SessionModel.sceneChanged` ze `scenePhase`), bo wtedy nic nie rysują. Pauza/przerwij → `cancelPlan`; koniec/przerwij/pauza → `endSession` (silnik i sesja audio gasną
   3 s po ostatnim sygnale, `notifyOthersOnDeactivation`), bo pauza z aktywnym silnikiem trzymałaby apkę żywą w tle godzinami.
   Wznów planuje od nowa i `plan` sam włącza sesję i silnik. Wyjątek: pauza od przerwania (telefon, Siri) zostawia sesję
   systemowi, żeby `shouldResume` mógł ją wznowić; koniec przerwania bez wznowienia → `endSession`.
@@ -108,6 +106,10 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
   między zaplanowanymi buforami renderuje ciszę na wyjście — z punktu widzenia systemu apka cały czas gra. Źródło:
   https://developer.apple.com/documentation/avfoundation/configuring-your-app-for-media-playback (tryb `audio` + aktywna
   sesja `.playback` = granie w tle) *(wniosek: render ciszy przez działający silnik liczy się jako granie; sprawdza M2)*.
+- Gdy `plan` albo zmiana konfiguracji nie zdoła włączyć sesji lub silnika (np. tuż po rozmowie), `ToneSignalPlayer` ponawia po 1, 2, 4 i 8 s
+  i planuje sygnały, które jeszcze nie minęły; nowy plan, pauza i koniec sesji przerywają ponawianie. W tle bez aktywnej sesji audio
+  system usypia apkę, więc ponowienie po czasie może nie ruszyć: powrót na ekran w trakcie sesji woła `restoreIfSilent` (włącza od nowa, gdy silnik stoi).
+  Komunikatu „Brak dźwięku” w UI nie ma.
 - Zmiana konfiguracji silnika (np. podłączenie słuchawek) zatrzymuje silnik → `ToneSignalPlayer` startuje go i planuje
   pozostałe sygnały od nowa.
 - Przerwania i trasa (`SystemAudioSessionEvents`): przerwanie → `pause`; koniec przerwania z `shouldResume` → `resume`
@@ -115,8 +117,8 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
   https://developer.apple.com/documentation/avfaudio/handling-audio-interruptions ;
   https://developer.apple.com/documentation/avfaudio/responding-to-audio-route-changes
 - Powiadomienia: zgoda pytana przy starcie apki (ekran zestawów), banery bez dźwięku — dźwięk daje tylko apka, bez dublowania.
-  Planowane z osi końców faz przy start/wznów/pomiń (tytuł = następna faza, na końcu „Koniec sesji”), kasowane przy pauzie,
-  przerwaniu i końcu sesji, a także przy starcie apki (`AppEnvironment.cancelAlertsOfKilledSession` w `MinutnikApp.init`):
+  Planowane z osi końców faz przy start/wznów/przesunięciu (tytuł = następna faza, na końcu „Koniec sesji”), kasowane przy pauzie,
+  przerwaniu i przerwij (naturalny koniec ich nie kasuje: tyknięcie tuż po końcu zdjęłoby baner „Koniec sesji”, zanim system go pokaże), a także przy starcie apki (`AppEnvironment.cancelAlertsOfKilledSession` w `MinutnikApp.init`):
   sesja żyje tylko w pamięci, więc po zabiciu apki banery zabitej sesji nie mają do czego wracać; PRM ma 27 faz i 14 podglądów (banery tylko na końcach faz), poniżej limitu 64.
 - Live Activity: odłożona. Wymaga rozszerzenia widgetu (osobne App ID `com.md4ps.minutnik.widget`); na darmowym koncie
   rozszerzenia liczą się do limitu 3 apek (wg AltStore, niepotwierdzone przez Apple), więc zajęłoby ostatni wolny slot.

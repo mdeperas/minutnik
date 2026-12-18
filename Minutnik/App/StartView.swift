@@ -6,6 +6,7 @@ struct StartView: View {
     @State private var readingAbout = false
     @State private var musicTrack: MusicTrack = .none
     @State private var palette: Palette
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 48
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -17,25 +18,13 @@ struct StartView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                Text("Wybierz zestaw")
-                    .font(.title3.bold())
-                    .foregroundStyle(Color(palette.text))
-                setCards
-                musicPicker
-                palettePicker
-                aboutButton
-                    .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
-                Text(environment.version.label)
-                    .font(.footnote)
-                    .foregroundStyle(Color(palette.secondaryText))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("start.version")
+            GeometryReader { screen in
+                ScrollView {
+                    content
+                        .frame(minHeight: screen.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
             .background(StarrySky(still: session != nil || readingAbout))
             .navigationDestination(item: $session) { SessionView(model: $0) }
             .navigationDestination(isPresented: $readingAbout) { ReadingView(text: environment.about) }
@@ -48,6 +37,28 @@ struct StartView: View {
         .loggedScreen("start")
     }
 
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            header
+            Text("Wybierz zestaw")
+                .font(.title3.bold())
+                .foregroundStyle(Color(palette.text))
+            setCards
+            musicPicker
+            palettePicker
+            aboutButton
+                .frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
+            Text(environment.version.label)
+                .font(.footnote)
+                .foregroundStyle(Color(palette.secondaryText))
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("start.version")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("TRENING ROZLUŹNIANIA")
@@ -55,14 +66,14 @@ struct StartView: View {
                 .tracking(1.5)
                 .foregroundStyle(Color(tension.label))
             Text("Minutnik")
-                .font(.system(size: 48, weight: .heavy))
+                .font(.system(size: titleSize, weight: .heavy))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .foregroundStyle(LinearGradient(colors: [Color(tension.label), Color(relaxation.label)], startPoint: .leading, endPoint: .trailing))
                 .accessibilityIdentifier("start.title")
-            HStack(spacing: 8) {
-                Circle().fill(Color(tension.stroke)).frame(width: 12, height: 12)
-                Text("napinanie")
-                Circle().fill(Color(relaxation.stroke)).frame(width: 12, height: 12).padding(.leading, 8)
-                Text("rozluźnienie")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { legend }
+                VStack(alignment: .leading, spacing: 4) { legend }
             }
             .font(.body)
             .foregroundStyle(Color(palette.text))
@@ -71,9 +82,20 @@ struct StartView: View {
         .padding(.top, 12)
     }
 
+    @ViewBuilder
+    private var legend: some View {
+        HStack(spacing: 8) {
+            Circle().fill(Color(tension.stroke)).frame(width: 12, height: 12)
+            Text("napinanie")
+        }
+        HStack(spacing: 8) {
+            Circle().fill(Color(relaxation.stroke)).frame(width: 12, height: 12)
+            Text("rozluźnienie")
+        }
+    }
+
     private var musicPicker: some View {
-        HStack(spacing: 6) {
-            Text("Muzyka").font(.headline).foregroundStyle(Color(palette.text))
+        choiceRow("Muzyka") {
             ForEach(MusicTrack.allCases) { track in
                 choice(track.label, chosen: track == musicTrack, id: "start.music.\(track.rawValue)") {
                     musicTrack = track
@@ -81,13 +103,10 @@ struct StartView: View {
                 }
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Muzyka")
     }
 
     private var palettePicker: some View {
-        HStack(spacing: 6) {
-            Text("Wygląd").font(.headline).foregroundStyle(Color(palette.text))
+        choiceRow("Wygląd") {
             ForEach(Palette.allCases) { option in
                 choice(option.label, chosen: option == palette, id: "start.palette.\(option.rawValue)") {
                     palette = option
@@ -95,8 +114,24 @@ struct StartView: View {
                 }
             }
         }
+    }
+
+    private func choiceRow<Choices: View>(_ title: String, @ViewBuilder choices: () -> Choices) -> some View {
+        let label = Text(title).font(.headline).foregroundStyle(Color(palette.text))
+        let options = choices()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { label; options }
+            VStack(alignment: .leading, spacing: 6) {
+                label
+                HStack(spacing: 6) { options }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                label
+                VStack(alignment: .leading, spacing: 6) { options }
+            }
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Wygląd")
+        .accessibilityLabel(title)
     }
 
     private func choice(_ label: String, chosen: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -154,12 +189,15 @@ private struct SetCard: View {
     let facts: [String]
     let look: StageLook
     let palette: Palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title) private var nameSize: CGFloat = 32
 
     var body: some View {
-        HStack(spacing: 16) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             VStack(alignment: .leading, spacing: 10) {
                 Text(name)
-                    .font(.system(size: 32, weight: .heavy))
+                    .font(.system(size: nameSize, weight: .heavy))
                     .foregroundStyle(Color(palette.text))
                 HStack(spacing: 8) {
                     ForEach(facts, id: \.self) { fact in

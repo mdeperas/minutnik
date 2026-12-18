@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class SessionModel {
     static let finishedTitle = "Koniec sesji"
+    static let activeTickInterval: TimeInterval = 0.25
+    static let inactiveTickInterval: TimeInterval = 1
 
     private(set) var player: SessionPlayer
     private(set) var now: Date
@@ -21,6 +23,7 @@ final class SessionModel {
     private let music: MusicPlayer?
     let musicTrack: MusicTrack
     private(set) var musicMuted = false
+    private var isSceneActive = true
     private var musicVolume: Float = 0
 
     init(set: ExerciseSet, clock: SessionClock, signals: SignalPlayer, notifier: PhaseNotifier, audioEvents: AudioSessionEvents, haptics: HapticPlayer, figures: FigureCatalog? = nil,
@@ -105,6 +108,18 @@ final class SessionModel {
     func stop() { perform { $0.stop(now: $1) } }
     func tick() { perform(replans: false) { $0.tick(now: $1) } }
 
+    func sceneChanged(isActive: Bool) {
+        guard isActive != isSceneActive else { return }
+        isSceneActive = isActive
+        guard Self.isRunning(player.state) else { return }
+        startTicking()
+        if isActive { signals.restoreIfSilent() }
+    }
+
+    private func startTicking() {
+        clock.startTicking(every: isSceneActive ? Self.activeTickInterval : Self.inactiveTickInterval) { [weak self] in self?.tick() }
+    }
+
     var hasMusic: Bool { musicTrack != .none && music != nil }
 
     func toggleMusic() {
@@ -155,12 +170,13 @@ final class SessionModel {
                 notifier.replace(with: alerts())
             }
             if before == .ready, let file = musicTrack.fileName { music?.play(file) }
-            if !wasRunning { clock.startTicking { [weak self] in self?.tick() } }
+            if !wasRunning { startTicking() }
         case .finished:
             if playsNow { signals.plan([ScheduledSignal(at: now, signal: .sessionFinished)]) }
             endSession()
         case .stopped:
             signals.cancelPlan()
+            notifier.cancelAll()
             endSession()
         case .paused, .ready:
             signals.cancelPlan()
@@ -175,6 +191,7 @@ final class SessionModel {
     private func playHaptics(after before: PlayerState) {
         let beat = hapticBeat
         defer { lastBeat = beat }
+        guard isSceneActive else { return }
         if player.state == .finished, before != .finished { return haptics.play(.sessionFinished) }
         if let cue = HapticBeat.cue(from: lastBeat, to: beat) { haptics.play(cue) }
     }
@@ -185,7 +202,6 @@ final class SessionModel {
             musicVolume = 0
         }
         signals.endSession()
-        notifier.cancelAll()
         clock.stopTicking()
     }
 

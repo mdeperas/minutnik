@@ -42,7 +42,7 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
   `node_modules/`, `dist/` i wyniki Playwrighta są w `web/.gitignore`. Raz po klonie: `cd web && npm ci && npx playwright install webkit`.
 - Bramka commitu (Vitest, limit 30 s): `cd web && npm test`. Bramka merge'a, razem z commitu (Playwright, WebKit + profil iPhone 15,
   limit 5 min, sam buduje i stawia `vite preview` na porcie 4173): `cd web && npm run e2e`. Build: `npm run build` → `web/dist/` (`base` `/minutnik/` pod Pages).
-- „O ćwiczeniu”: PWA czyta `web/o-cwiczeniu-publiczne.json` (streszczenie własnymi słowami, `dekodujTekst` w `src/oCwiczeniu.ts`); apka dostaje przy buildzie `lokalne/o-cwiczeniu.json`, bez niego wariant publiczny (`bin/zestawy-do-apki`). Przewija się tylko ten ekran. `sprawdz-publiczne.ts` szuka fraz z `lokalne/o-cwiczeniu.json`.
+- „O ćwiczeniu”: PWA czyta `web/o-cwiczeniu-publiczne.json` (streszczenie własnymi słowami, `dekodujTekst` w `src/oCwiczeniu.ts`); apka dostaje przy buildzie `lokalne/o-cwiczeniu.json`, bez niego wariant publiczny (`bin/zestawy-do-apki`). Przewija się tylko ten ekran, chyba że tekst jest duży (ekran niższy niż 35rem, `@container strona` na `html` w `styl.css`): wtedy lista i sesja też się przewijają. `sprawdz-publiczne.ts` szuka fraz z `lokalne/o-cwiczeniu.json`.
 - Zestawy: PWA importuje w buildzie `web/zestawy-publiczne.json` (kopia 1:1 `lokalne/zestawy.json`) przez alias `virtual:zestawy` (`vite.config.ts`);
   tak idzie też do deployu. Inny plik tylko do lokalnej próby: `MINUTNIK_ZESTAWY=<ścieżka> npm run build`.
   Polecenia ćwiczeń w PWA = teksty z apki iOS (user ma zgodę na użycie, 19.11.2026).
@@ -72,10 +72,12 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
 - `bin/renew.sh` przedłuża: odkłada profil `com.md4ps.minutnik`, czeka aż Xcode (GUI) pobierze nowy,
   instaluje i wypisuje nową datę. Wymaga iPhone'a na kablu i Xcode z zalogowanym kontem (Xcode 27 gubi konto:
   po 60 s bez profilu zaloguj Apple ID w Settings → Accounts i uruchom ponownie). Renew Thread Cam w tej samej sesji Xcode.
-- `bin/remind.sh` + `bin/com.md4ps.minutnik.remind.plist` (LaunchAgent, 9:00 i 14:00): powiadomienie, gdy do wygaśnięcia
-  zostało ≤ 36 h (próba: `REMIND_HOURS=100000 bin/remind.sh`; log w `~/Library/Logs/Minutnik/remind.log`).
-  Instalacja/po zmianie plista: `bin/zainstaluj-przypomnienie` (wstawia ścieżki repo i `$HOME` w szablon, zakłada katalog logów, `launchctl bootstrap`). Datę zapisuje `install.sh` do
-  `~/Library/Application Support/Minutnik/expiry` (osobno od Thread Cam); brak pliku → powiadomienie.
+- `bin/przypomnij-podpisy` + `bin/com.md4ps.podpisy.remind.plist` (LaunchAgent, 9:00 i 14:00 oraz przy załadowaniu): **wspólny** przypominacz
+  podpisów apek iOS (Minutnik i Bak „Rytm pracy”; lista `apki` w skrypcie), jedno powiadomienie na apkę, gdy do wygaśnięcia zostało ≤ 36 h
+  albo brak pliku `~/Library/Application Support/<apka>/expiry` (próba: `REMIND_HOURS=100000 bin/przypomnij-podpisy`; log w `~/Library/Logs/Podpisy/remind.log`).
+  Instalacja/po zmianie plista: `bin/zainstaluj-przypomnienie` (wstawia ścieżki repo i `$HOME` w szablon, zakłada katalog logów, zdejmuje stare
+  `com.md4ps.minutnik.remind` i `com.md4ps.bak.remind`, `launchctl bootstrap`). Datę Minutnika zapisuje `install.sh` do
+  `~/Library/Application Support/Minutnik/expiry`.
 
 ## Logi z telefonu
 
@@ -133,8 +135,9 @@ Jedna lista do zbiorczej próby, po kolei; przy każdym punkcie odpisz ✅/❌. 
     „Wznów” → muzyka i sygnały wracają; 30 min pauzy z zablokowanym ekranem → bateria jak w spoczynku;
   - g) „Start”, zaraz potem zabij apkę z przełącznika i otwórz ją ponownie → przez kolejne minuty żadnego baneru z tej sesji.
 - M3 Odtwarzacz: przy każdej nowej fazie (też po przesunięciu do innej grupy) podwójne stuknięcie wibracji, w rozluźnieniu stuknięcie co 4 s,
-  przy 3-2-1 mocne stuknięcia, na końcu sesji trzy; wszystko przy grających sygnałach (Core Haptics `playsHapticsOnly`);
-  w sesji nie ma „Wróć”, gest od lewej krawędzi nic nie robi; „Pauza” → „Przerwij” → „Wróć do listy” wraca do listy;
+  przy 3-2-1 mocne stuknięcia, na końcu sesji trzy; wszystko przy grających sygnałach (Core Haptics `playsHapticsOnly`); przy zablokowanym ekranie telefon nie wibruje, po odblokowaniu bez nadrobionych stuknięć;
+  w sesji nie ma „Wróć”, gest od lewej krawędzi nic nie robi; w trakcie nie ma „Przerwij” (pod „Pauza” puste miejsce, stuknięcie tam nic nie robi),
+  „Pauza” → w tym samym miejscu „Wznów”, pod nim „Przerwij” → „Wróć do listy” wraca do listy;
   w rozluźnieniu duży pierścień oddechu (Wdech/Trzymaj/Wydech/Trzymaj, 4-3-2-1), pod nim mały licznik fazy;
   instrukcje fazy czytelne bez przewijania przy domyślnej czcionce.
 - M5 Wygląd: lista, „O ćwiczeniu” i sesja na gwiezdnym tle „Noc” (indygo, smugi z górnych rogów, rzadkie gwiazdy, kilkanaście
@@ -160,6 +163,8 @@ Jedna lista do zbiorczej próby, po kolei; przy każdym punkcie odpisz ✅/❌. 
   w lewo karta tylko lekko się wychyla i wraca, chevronu z tej strony nie ma. W pauzie przesunięcie → grupa rusza (pauza zdjęta).
   Stuknięcia dalej działają: rycina się powiększa, w podglądzie stuknięcie = pauza. VoiceOver: na kropkach „Ćwiczenie, 3 z 15”, przesunięcie w górę/dół
   zmienia grupę, w rotorze akcje „Następne”/„Poprzednie”. Reduce Motion: grupa zmienia się bez przesuwania karty.
+- M10 Duży tekst: Ustawienia → Dostępność → Ekran i wielkość tekstu → Większy tekst, suwak na maksimum → lista przewija się do wersji,
+  „Muzyka” i „Wygląd” zawijają przyciski pod nazwą, karta zestawu ma „Start ›” pod nazwą, nic nie wychodzi za ekran; z powrotem domyślna czcionka.
 
 
 ## Ręcznie na iPhonie: PWA (czego Playwright nie sprawdzi)
@@ -171,6 +176,7 @@ Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie 
 - W3 Ekran nie gaśnie: PRM → „Start”, telefon odłożony na 2 min → ekran świeci, sesja idzie (auto-blokada np. 30 s).
 - W4 Sygnały: ton przy każdej nowej fazie, na końcu sesji sygnał końca; przełącznik wyciszenia włączony → zapisz, czy słychać (Web Audio może milknąć).
 - W5 Nadrabianie: w sesji wyjście do innej apki na ~3 fazy i powrót → licznik we właściwej fazie, **jeden** sygnał; w tle cisza, bez powiadomień.
+- W6 Przerwij: w trakcie sesji pod „Pauza” puste miejsce (stuknięcie nic nie robi); „Pauza” → „Wznów” w tym samym miejscu, pod nim „Przerwij” → „Przerwano”.
 - W7 Offline: tryb samolotowy, zamknięcie i start z ikony → lista i sesja działają.
 - W9 Muzyka: „Muzyka: Synthwave” → „Start” → muzyka gra (ekran włączony) pod sygnałami; „Pauza” wycisza płynnie; przycisk z nutą wycisza (nuta przekreślona);
   po pierwszym odtworzeniu tryb samolotowy → ta sama ścieżka dalej gra.
@@ -178,12 +184,13 @@ Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie 
 - W11 Karuzela: w sesji nie ma „Pomiń”; u góry kropki (bieżąca dłuższa), przy brzegach ekranu wąskie krawędzie sąsiednich kart i strzałki ‹ ›.
   Przeciągnij palcem w lewo → karta jedzie za palcem, widać nazwę następnej grupy → po puszczeniu jej podgląd „NASTĘPNE” z tonem; w prawo → poprzednia grupa.
   Krótkie, wolne przeciągnięcie → karta wraca, podgląd się nie wstrzymuje; szybkie machnięcie → przejście. Przewijanie instrukcji w pionie dalej działa.
-  Na „Wstęp” w prawo / na „Powrót” w lewo → karta tylko lekko ustępuje i wraca, strzałki w tę stronę brak. W pauzie przeciągnięcie → nowa grupa rusza (pauza zdjęta).
+  Na „Wstęp” w prawo / na „Powrót” w lewo → karta tylko lekko ustępuje i wraca, strzałki w tę stronę brak. W pauzie przeciągnięcie → nowa grupa rusza (pauza zdjęta, „Przerwij” znika).
   Na początku każdej fazy pierścień od razu pełny, bez napełniania; ubywa tylko z czasem.
 - W12 Wygląd: przy starcie z ikony na chwilę gwiazdozbiór „Minutnik”, potem lista; tło „Noc” z gwiazdami, kilka powoli migocze (bez błysków).
   W sesji kółko oddechu zmienia kolor płynnie: Wdech lawendowy, Trzymaj złoty z jasnym obrysem, Wydech miętowy; napinanie turkusowe; ćwiartka bieżącego etapu na pierścieniu świeci.
   Na liście „Wygląd: Świt” → jasne tło ze słońcem i chmurami, napisy czytelne; zamknięcie z przełącznika i start z ikony → od razu Świt (bez mignięcia Nocy),
   zegar i bateria na pasku stanu czytelne (ciemniejszy pas u góry). Ustawienia → Dostępność → Ruch → Ogranicz ruch: gwiazdy i chmury stoją, kółko nie rośnie, kolory dalej przenikają.
   Sesja 15 min z włączonym ekranem → telefon nie grzeje się wyraźnie bardziej niż przed zmianą (zapisz % baterii przed i po).
+- W13 Duży tekst: Safari → aA → tekst 200% (albo Ustawienia → Safari → powiększenie strony) → lista przewija się; w sesji instrukcje da się doczytać przewijając ekran, Pauza/Przerwij pod pierścieniem, nie na nim.
 - W8 Aktualizacja: po nowym `bin/publikuj` start z ikony → po chwili nowa wersja na liście bez ręcznego odświeżania;
   publikacja w trakcie sesji → sesja nie przeładowuje się, nowa wersja dopiero po jej końcu; wybrany wygląd i muzyka zostają.

@@ -54,7 +54,7 @@ final class AcceleratedClock: SessionClock {
 
     var now: Date { origin.addingTimeInterval(realNow().timeIntervalSince(origin) * scale) }
 
-    func startTicking(_ onTick: @escaping @MainActor () -> Void) { ticker.startTicking(onTick) }
+    func startTicking(every interval: TimeInterval, _ onTick: @escaping @MainActor @Sendable () -> Void) { ticker.startTicking(every: interval, onTick) }
     func stopTicking() { ticker.stopTicking() }
 }
 

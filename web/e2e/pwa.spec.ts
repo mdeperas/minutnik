@@ -61,6 +61,7 @@ test.describe('aktualizacja', () => {
 		expect(await page.evaluate(() => (window as unknown as { __przedAktualizacja?: boolean }).__przedAktualizacja)).toBe(true);
 		await expect(przycisk(page, 'Pauza')).toBeVisible();
 
+		await przycisk(page, 'Pauza').click();
 		await przycisk(page, 'Przerwij').click();
 		await przycisk(page, 'Wróć do listy').click();
 		await expect(page.getByText('Wersja nowa')).toBeVisible();

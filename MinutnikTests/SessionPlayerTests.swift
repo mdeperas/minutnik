@@ -134,31 +134,11 @@ final class SessionPlayerTests: XCTestCase {
         XCTAssertEqual(player.state, .running(step: 0, startedAt: at(0)))
     }
 
-    func testSkipStartsNextPhaseNow() {
-        var player = started()
-        XCTAssertEqual(player.skip(now: at(3)), [.phaseStarted(step: 1, at: at(3))])
-        XCTAssertEqual(player.state, .running(step: 1, startedAt: at(3)))
-    }
-
-    func testSkipWhilePausedRunsNextPhase() {
-        var player = started()
-        _ = player.pause(now: at(3))
-        XCTAssertEqual(player.skip(now: at(30)), [.phaseStarted(step: 1, at: at(30))])
-        XCTAssertEqual(player.state, .running(step: 1, startedAt: at(30)))
-    }
-
-    func testSkipLastPhaseFinishesSession() {
-        var player = started(groups: 1)
-        _ = player.skip(now: at(1))
-        XCTAssertEqual(player.skip(now: at(2)), [.sessionFinished(at: at(2))])
-        XCTAssertEqual(player.state, .finished)
-    }
-
     func testStopEndsSessionWithoutFinish() {
         var player = started()
         XCTAssertEqual(player.stop(now: at(5)), [.sessionStopped(at: at(5))])
         XCTAssertEqual(player.state, .stopped)
-        XCTAssertEqual(player.skip(now: at(6)), [])
+        XCTAssertEqual(player.goTo(group: 1, now: at(6)), [])
         XCTAssertEqual(player.resume(now: at(6)), [])
         XCTAssertEqual(player.remainingInSession(now: at(6)), 0)
     }
@@ -192,28 +172,11 @@ final class SessionPlayerTests: XCTestCase {
         XCTAssertEqual(player.upcomingPhaseEnds().map(\.at), [at(30), at(80)])
     }
 
-    func testSkipLastPhaseWhilePausedFinishesSession() {
-        var player = started(groups: 1)
-        _ = player.skip(now: at(1))
-        _ = player.pause(now: at(2))
-        XCTAssertEqual(player.skip(now: at(9)), [.sessionFinished(at: at(9))])
-        XCTAssertEqual(player.state, .finished)
-    }
-
-    func testSkipAfterLongBackgroundSkipsPhaseWhereNowFalls() {
-        var player = started()
-        XCTAssertEqual(player.skip(now: at(65)), [
-            .phaseStarted(step: 1, at: at(10)),
-            .phaseStarted(step: 2, at: at(60)),
-            .phaseStarted(step: 3, at: at(65)),
-        ])
-    }
-
     func testFinishedIgnoresEveryAction() {
         var player = started(groups: 1)
         _ = player.tick(now: at(60))
         let before = player
-        XCTAssertEqual(player.pause(now: at(61)) + player.resume(now: at(61)) + player.skip(now: at(61)) + player.stop(now: at(61)) + player.tick(now: at(61)), [])
+        XCTAssertEqual(player.pause(now: at(61)) + player.resume(now: at(61)) + player.goTo(group: 0, now: at(61)) + player.stop(now: at(61)) + player.tick(now: at(61)), [])
         XCTAssertEqual(player, before)
     }
 

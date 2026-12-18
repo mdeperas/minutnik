@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Zestaw } from './katalog';
-import { Odtwarzacz, grupaZajawki, krokiZestawu, minioneFazy, odliczaPrzedKoncem, podgladMs, sygnalPoZdarzeniach, type Krok } from './odtwarzacz';
+import { Odtwarzacz, grupaZajawki, krokiZestawu, odliczaPrzedKoncem, podgladMs, sygnalPoZdarzeniach, type Krok, type Zdarzenie } from './odtwarzacz';
 
 const s = (sekundy: number) => sekundy * 1000;
 
@@ -18,6 +18,8 @@ function wystartowany(grupy = 3): Odtwarzacz {
 }
 
 const faza = (krok: number, sekundy: number) => ({ rodzaj: 'faza', krok, o: s(sekundy) });
+
+const ileFaz = (zdarzenia: Zdarzenie[]) => zdarzenia.filter((z) => z.rodzaj === 'faza').length;
 
 describe('Odtwarzacz', () => {
 	it('spłaszcza zestaw na kroki po kolei, czasy w ms, podgląd przed każdą grupą poza pierwszą i pustą', () => {
@@ -87,7 +89,7 @@ describe('Odtwarzacz', () => {
 		const o = wystartowany(8);
 		o.tik(s(65));
 		const zdarzenia = o.tik(s(365));
-		expect(minioneFazy(zdarzenia)).toBe(10);
+		expect(ileFaz(zdarzenia)).toBe(10);
 		expect(zdarzenia.at(-1)).toEqual(faza(12, 360));
 		expect(o.stan).toEqual({ rodzaj: 'trwa', krok: 12, poczatek: s(360) });
 		expect(o.zostaloWFazie(s(365))).toBe(s(5));
@@ -97,7 +99,7 @@ describe('Odtwarzacz', () => {
 		const o = wystartowany(2);
 		const zdarzenia = o.tik(s(500));
 		expect(zdarzenia.at(-1)).toEqual({ rodzaj: 'koniec', o: s(120) });
-		expect(minioneFazy(zdarzenia)).toBe(3);
+		expect(ileFaz(zdarzenia)).toBe(3);
 		expect(o.stan).toEqual({ rodzaj: 'zakonczony' });
 	});
 
@@ -152,43 +154,11 @@ describe('Odtwarzacz', () => {
 		expect(o.stan).toEqual({ rodzaj: 'trwa', krok: 0, poczatek: 0 });
 	});
 
-	it('pomiń przeskakuje jedną fazę, nie grupę', () => {
-		const o = wystartowany();
-		expect(o.pomin(s(3))).toEqual([faza(1, 3)]);
-		expect(o.stan).toEqual({ rodzaj: 'trwa', krok: 1, poczatek: s(3) });
-	});
-
-	it('pomiń w pauzie zdejmuje pauzę', () => {
-		const o = wystartowany();
-		o.pauza(s(3));
-		expect(o.pomin(s(30))).toEqual([faza(1, 30)]);
-		expect(o.stan).toEqual({ rodzaj: 'trwa', krok: 1, poczatek: s(30) });
-	});
-
-	it('pomiń ostatnią fazę kończy sesję', () => {
-		const o = wystartowany(1);
-		o.pomin(s(1));
-		expect(o.pomin(s(2))).toEqual([{ rodzaj: 'koniec', o: s(2) }]);
-		expect(o.stan).toEqual({ rodzaj: 'zakonczony' });
-	});
-
-	it('pomiń ostatnią fazę w pauzie kończy sesję', () => {
-		const o = wystartowany(1);
-		o.pomin(s(1));
-		o.pauza(s(2));
-		expect(o.pomin(s(9))).toEqual([{ rodzaj: 'koniec', o: s(9) }]);
-	});
-
-	it('pomiń po długim tle pomija fazę, w której wypada teraz', () => {
-		const o = wystartowany();
-		expect(o.pomin(s(65))).toEqual([faza(1, 10), faza(2, 60), faza(3, 65)]);
-	});
-
 	it('przerwij kończy sesję bez końca i blokuje dalsze akcje', () => {
 		const o = wystartowany();
 		expect(o.przerwij(s(5))).toEqual([{ rodzaj: 'przerwana', o: s(5) }]);
 		expect(o.stan).toEqual({ rodzaj: 'przerwany' });
-		expect(o.pomin(s(6))).toEqual([]);
+		expect(o.idzDo(1, s(6))).toEqual([]);
 		expect(o.wznow(s(6))).toEqual([]);
 		expect(o.zostaloWSesji(s(6))).toBe(0);
 	});
@@ -226,7 +196,7 @@ describe('Odtwarzacz', () => {
 		const o = wystartowany(1);
 		o.tik(s(60));
 		const t = s(61);
-		expect([...o.pauza(t), ...o.wznow(t), ...o.pomin(t), ...o.przerwij(t), ...o.tik(t), ...o.start(t)]).toEqual([]);
+		expect([...o.pauza(t), ...o.wznow(t), ...o.idzDo(0, t), ...o.przerwij(t), ...o.tik(t), ...o.start(t)]).toEqual([]);
 		expect(o.stan).toEqual({ rodzaj: 'zakonczony' });
 	});
 

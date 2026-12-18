@@ -1,0 +1,32 @@
+#!/bin/bash
+# Wspólny przypominacz podpisów apek iOS instalowanych z Xcode (podpis darmowego konta trwa 7 dni).
+# Każda apka zapisuje datę wygaśnięcia w ~/Library/Application Support/<katalog>/expiry (robi to jej install.sh).
+# Jedno powiadomienie na apkę, gdy do wygaśnięcia zostało <= REMIND_HOURS (domyślnie 36 h) albo brak pliku.
+set -euo pipefail
+
+# katalog w Application Support | tytuł powiadomienia
+apki=(
+  "Minutnik|Minutnik"
+  "Bak|Rytm pracy"
+)
+log_dir="$HOME/Library/Logs/Podpisy"
+mkdir -p "$log_dir"
+
+notify() {
+  osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv) sound name "Glass"' -e 'end run' -- "$1" "$2"
+  echo "$(date '+%F %T') $2: $1"
+}
+
+for wpis in "${apki[@]}"; do
+  katalog="${wpis%%|*}"
+  tytul="${wpis#*|}"
+  expiry_file="$HOME/Library/Application Support/$katalog/expiry"
+  if [ ! -s "$expiry_file" ]; then
+    notify "Nie wiem, kiedy wygasa podpis. Uruchom bin/install.sh w repo apki" "$tytul"
+    continue
+  fi
+  expiry_epoch="$(date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$(cat "$expiry_file")" +%s)"
+  hours_left=$(( (expiry_epoch - $(date +%s)) / 3600 ))
+  [ "$hours_left" -le "${REMIND_HOURS:-36}" ] || continue
+  notify "Wygasa $(date -j -r "$expiry_epoch" "+%d.%m %H:%M"). Podłącz iPhone'a, zaloguj Xcode, potem bin/renew.sh w repo apki" "$tytul"
+done

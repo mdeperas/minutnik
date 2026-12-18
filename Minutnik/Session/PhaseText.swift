@@ -33,8 +33,7 @@ enum PhaseText {
     }
 
     static func minutes(of set: ExerciseSet) -> String {
-        let seconds = set.groups.flatMap(\.phases).reduce(0) { $0 + $1.durationSeconds }
-        return "\(Int((Double(seconds) / 60).rounded(.up))) min"
+        "\(Int((SessionPlayer(set: set).totalDuration / 60).rounded(.up))) min"
     }
 
     static func groupCount(_ count: Int) -> String {
