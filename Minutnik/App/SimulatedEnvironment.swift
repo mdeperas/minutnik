@@ -30,7 +30,6 @@ enum SimulatedEnvironment {
             notifier: RecordingPhaseNotifier(),
             audioEvents: RecordingAudioEvents(),
             catalog: Result { try ExerciseCatalog.bundled() },
-            history: SessionHistory(storage: InMemoryHistoryStorage()),
             haptics: RecordingHapticPlayer(),
             figures: FigureCatalog.bundled(),
             music: RecordingMusicPlayer(),

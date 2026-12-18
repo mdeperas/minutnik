@@ -52,12 +52,6 @@ struct SessionPlayer: Equatable {
         self.init(steps: steps)
     }
 
-    var phaseCount: Int { phasesBefore(step: steps.count) }
-
-    func phasesBefore(step: Int) -> Int {
-        steps.prefix(step).filter { !$0.isPreview }.count
-    }
-
     func upcomingGroup(after step: Int) -> Int? {
         guard step + 1 < steps.count, steps[step + 1].isPreview else { return nil }
         return steps[step + 1].groupIndex

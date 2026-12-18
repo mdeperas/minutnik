@@ -41,14 +41,6 @@ export function jestPodglad(krok: Krok | undefined): boolean {
 	return krok?.faza === null;
 }
 
-export function fazyPrzed(kroki: readonly Krok[], krok: number): number {
-	return kroki.slice(0, krok).filter((k) => !jestPodglad(k)).length;
-}
-
-export function liczbaFaz(kroki: readonly Krok[]): number {
-	return fazyPrzed(kroki, kroki.length);
-}
-
 export function grupaZajawki(kroki: readonly Krok[], krok: number): number | undefined {
 	return jestPodglad(kroki[krok + 1]) ? kroki[krok + 1].grupa : undefined;
 }

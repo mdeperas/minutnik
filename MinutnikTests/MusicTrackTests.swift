@@ -34,7 +34,7 @@ final class SessionMusicIntegrationTests: XCTestCase {
         defaults.removePersistentDomain(forName: "minutnik-music-tests")
         let environment = AppEnvironment(version: AppVersion(info: [:]), clock: clock, signals: RecordingSignalPlayer(), notifier: RecordingPhaseNotifier(),
             audioEvents: RecordingAudioEvents(), catalog: .failure(ExerciseCatalogError.missingFile),
-            history: SessionHistory(storage: InMemoryHistoryStorage()), haptics: RecordingHapticPlayer(), figures: nil,
+            haptics: RecordingHapticPlayer(), figures: nil,
             music: music, settings: defaults)
         environment.musicTrack = .cosmos
         let set = ExerciseSet(name: "Test", groups: [ExerciseGroup(name: "G", phases: [ExercisePhase(name: "Napinanie", durationSeconds: 10, instructions: nil)])])

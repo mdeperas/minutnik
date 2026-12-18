@@ -22,7 +22,6 @@ final class SessionPlayerTests: XCTestCase {
         let set = try XCTUnwrap(ExerciseCatalog.bundled().sets.first)
         let player = SessionPlayer(set: set)
         XCTAssertEqual(player.steps.count, 41)
-        XCTAssertEqual(player.phaseCount, 27)
         XCTAssertEqual(player.steps[0], PlayerStep(groupIndex: 0, phaseIndex: 0, duration: 30))
         XCTAssertEqual(player.steps[1], .preview(groupIndex: 1))
         XCTAssertEqual(player.steps[3], PlayerStep(groupIndex: 1, phaseIndex: 1, duration: 50))
@@ -243,12 +242,6 @@ final class SessionPlayerTests: XCTestCase {
             PlayerStep(groupIndex: 2, phaseIndex: 0, duration: 30),
         ])
         XCTAssertEqual(player.remainingInSession(now: at(0)), 95)
-    }
-
-    func testPhaseCountSkipsPreviews() {
-        let player = withPreviews()
-        XCTAssertEqual(player.phaseCount, 3)
-        XCTAssertEqual((0...4).map(player.phasesBefore), [0, 1, 2, 2, 3])
     }
 
     func testUpcomingGroupOnlyOnLastPhaseBeforePreview() {

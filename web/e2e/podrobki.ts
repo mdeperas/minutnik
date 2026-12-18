@@ -45,20 +45,3 @@ export const ustawWidocznosc = (page: Page, widoczna: boolean) =>
 		(window as unknown as { __widocznosc: { widoczna: boolean } }).__widocznosc.widoczna = widoczna;
 		document.dispatchEvent(new Event('visibilitychange'));
 	}, widoczna);
-
-export async function podrobUdostepnianie(page: Page, dostepne: boolean) {
-	await page.addInitScript((dostepne) => {
-		const udostepnione: { nazwa: string; tekst: string }[] = [];
-		Object.assign(window, { __udostepnione: udostepnione });
-		Object.defineProperty(navigator, 'canShare', { configurable: true, value: dostepne ? () => true : undefined });
-		Object.defineProperty(navigator, 'share', {
-			configurable: true,
-			value: async ({ files }: { files: File[] }) => {
-				for (const plik of files) udostepnione.push({ nazwa: plik.name, tekst: await plik.text() });
-			}
-		});
-	}, dostepne);
-}
-
-export const udostepnione = (page: Page) =>
-	page.evaluate(() => (window as unknown as { __udostepnione: { nazwa: string; tekst: string }[] }).__udostepnione);

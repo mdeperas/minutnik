@@ -51,7 +51,6 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
   odliczanie tylko przed fazą, w podglądzie bez oddechu).
 - Powiadomienia: baner „Następne: <grupa>” na wejściu w podgląd; koniec podglądu bez osobnego banera (grupa już zapowiedziana).
 - Muzyka gra w podglądzie jak w fazie (stan „trwa”).
-- Historia: „K z N faz” liczy tylko fazy (`phaseCount`, `phasesBefore(step:)` / `liczbaFaz`, `fazyPrzed`); przerwanie w podglądzie = fazy przed nim.
 - `goTo`/`idzDo` pod przyszłą karuzelę (etapy 2–3).
 
 ## Karuzela grup w PWA (etap 2)
@@ -96,8 +95,11 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
 - `SessionModel` przy start/wznów/pomiń oddaje `ToneSignalPlayer.plan` całą oś: sygnał bieżącej fazy „teraz” (tylko start/pomiń)
   i sygnał na każdy koniec fazy z `upcomingPhaseEnds()`. Gracz zamienia daty na `AVAudioTime(hostTime:)` i robi
   `AVAudioPlayerNode.scheduleBuffer(_:at:)` — sygnały grają z osi audio, nie z tyknięć Timera. Tyknięcia tylko odświeżają ekran
-  i wykrywają koniec sesji. Pauza/przerwij → `cancelPlan`; koniec/przerwij → `endSession` (silnik i sesja audio gasną
-  3 s po ostatnim sygnale, `notifyOthersOnDeactivation`).
+  i wykrywają koniec sesji. Pauza/przerwij → `cancelPlan`; koniec/przerwij/pauza → `endSession` (silnik i sesja audio gasną
+  3 s po ostatnim sygnale, `notifyOthersOnDeactivation`), bo pauza z aktywnym silnikiem trzymałaby apkę żywą w tle godzinami.
+  Wznów planuje od nowa i `plan` sam włącza sesję i silnik. Wyjątek: pauza od przerwania (telefon, Siri) zostawia sesję
+  systemowi, żeby `shouldResume` mógł ją wznowić; koniec przerwania bez wznowienia → `endSession`.
+  Muzyka przy głośności 0 (pauza, wyciszenie) po wygaszeniu dostaje `pause()`, nie gra cicho dalej; powrót głośności → `play()`.
 - Sesja audio: `.playback` (gra mimo przełącznika wyciszenia i w tle z `UIBackgroundModes: audio`) + `.mixWithOthers`.
   Nie `.duckOthers`: ściszenie trwa, dopóki sesja jest aktywna, czyli całe ~26 min; włączanie sesji tylko na czas sygnału
   wymagałoby aktywacji w tle przed każdym sygnałem (z tyknięcia Timera), a cel to jedna aktywacja na sesję.
@@ -114,7 +116,8 @@ nie sumowanie ticków — koniec fazy = `startedAt + czas`, następna startuje d
   https://developer.apple.com/documentation/avfaudio/responding-to-audio-route-changes
 - Powiadomienia: zgoda pytana przy starcie apki (ekran zestawów), banery bez dźwięku — dźwięk daje tylko apka, bez dublowania.
   Planowane z osi końców faz przy start/wznów/pomiń (tytuł = następna faza, na końcu „Koniec sesji”), kasowane przy pauzie,
-  przerwaniu i końcu sesji; PRM ma 27 faz i 14 podglądów (banery tylko na końcach faz), poniżej limitu 64.
+  przerwaniu i końcu sesji, a także przy starcie apki (`AppEnvironment.cancelAlertsOfKilledSession` w `MinutnikApp.init`):
+  sesja żyje tylko w pamięci, więc po zabiciu apki banery zabitej sesji nie mają do czego wracać; PRM ma 27 faz i 14 podglądów (banery tylko na końcach faz), poniżej limitu 64.
 - Live Activity: odłożona. Wymaga rozszerzenia widgetu (osobne App ID `com.md4ps.minutnik.widget`); na darmowym koncie
   rozszerzenia liczą się do limitu 3 apek (wg AltStore, niepotwierdzone przez Apple), więc zajęłoby ostatni wolny slot.
   Decyzja 2026-11-19: pominięta w MVP.

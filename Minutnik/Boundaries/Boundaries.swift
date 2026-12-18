@@ -48,6 +48,7 @@ protocol SignalPlayer: AnyObject {
 protocol MusicPlayer: AnyObject {
     func play(_ fileName: String)
     func fade(to volume: Float, over seconds: TimeInterval)
+    func pause()
     func stop()
 }
 
@@ -66,9 +67,4 @@ protocol PhaseNotifier: AnyObject {
     func requestAuthorization() async
     func replace(with alerts: [PhaseAlert])
     func cancelAll()
-}
-
-protocol HistoryStorage: AnyObject {
-    func load() throws -> Data?
-    func save(_ data: Data) throws
 }

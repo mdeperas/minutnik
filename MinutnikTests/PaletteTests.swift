@@ -12,7 +12,7 @@ final class PaletteTests: XCTestCase {
         defaults.removePersistentDomain(forName: "minutnik-palette-tests")
         let environment = AppEnvironment(version: AppVersion(info: [:]), clock: ManualClock(now: Date()), signals: RecordingSignalPlayer(),
             notifier: RecordingPhaseNotifier(), audioEvents: RecordingAudioEvents(), catalog: .failure(ExerciseCatalogError.missingFile),
-            history: SessionHistory(storage: InMemoryHistoryStorage()), haptics: RecordingHapticPlayer(), figures: nil,
+            haptics: RecordingHapticPlayer(), figures: nil,
             music: RecordingMusicPlayer(), settings: defaults)
         XCTAssertEqual(environment.palette, .night)
         environment.palette = .dawn

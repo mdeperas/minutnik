@@ -55,13 +55,7 @@ final class RecordingMusicPlayer: MusicPlayer {
 
     func play(_ fileName: String) { calls.append("play \(fileName)") }
     func fade(to volume: Float, over seconds: TimeInterval) { calls.append("fade \(volume)") }
+    func pause() { calls.append("pause") }
     func stop() { calls.append("stop") }
-}
-
-final class InMemoryHistoryStorage: HistoryStorage {
-    private(set) var data: Data?
-
-    func load() throws -> Data? { data }
-    func save(_ data: Data) throws { self.data = data }
 }
 #endif

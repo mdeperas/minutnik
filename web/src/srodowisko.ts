@@ -1,5 +1,9 @@
-import type { Magazyn } from './historia';
 import type { Sygnal } from './sygnaly';
+
+export interface Magazyn {
+	wczytaj(): string | null;
+	zapisz(tekst: string): void;
+}
 
 export interface Dzwiek {
 	odblokuj(): void;
@@ -35,11 +39,9 @@ export interface Srodowisko {
 	muzyka: Muzyka;
 	ekran: BlokadaEkranu;
 	wibracje: Wibracje;
-	data(): Date;
-	magazynHistorii: Magazyn;
+	usunStaraHistorie(): void;
 	magazynMuzyki: Magazyn;
 	magazynWygladu: Magazyn;
-	udostepnij(plik: File): Promise<void>;
 	zainstalowana(): boolean;
 	poNowejWersji(akcja: () => void): void;
 }
@@ -198,25 +200,12 @@ function blokadaWakeLock(): BlokadaEkranu {
 	};
 }
 
-const kluczHistorii = 'minutnik.historia';
+const kluczStarejHistorii = 'minutnik.historia';
 
 const magazynLocalStorage = (klucz: string): Magazyn => ({
 	wczytaj: () => localStorage.getItem(klucz),
 	zapisz: (tekst) => localStorage.setItem(klucz, tekst)
 });
-
-async function udostepnijLubPobierz(plik: File): Promise<void> {
-	if (navigator.canShare?.({ files: [plik] })) {
-		await navigator.share({ files: [plik] }).catch(() => {});
-		return;
-	}
-	const adres = URL.createObjectURL(plik);
-	const link = document.createElement('a');
-	link.href = adres;
-	link.download = plik.name;
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(adres), 60_000);
-}
 
 function zainstalowana() {
 	return matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -255,11 +244,9 @@ export function srodowiskoPrzegladarki(podrobki: Podrobki = {}): Srodowisko {
 		muzyka: podrobki.muzyka ?? audio.muzyka,
 		ekran: podrobki.ekran ?? blokadaWakeLock(),
 		wibracje: podrobki.wibracje ?? wibracjeNavigatora,
-		data: () => new Date(),
-		magazynHistorii: magazynLocalStorage(kluczHistorii),
+		usunStaraHistorie: () => localStorage.removeItem(kluczStarejHistorii),
 		magazynMuzyki: magazynLocalStorage('minutnik.muzyka'),
 		magazynWygladu: magazynLocalStorage('minutnik.wyglad'),
-		udostepnij: udostepnijLubPobierz,
 		zainstalowana,
 		poNowejWersji: obserwujNoweWersje
 	};

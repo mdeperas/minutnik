@@ -109,8 +109,6 @@ final class SessionE2ETests: XCTestCase {
         XCTAssertEqual(phase.label, "Koniec sesji")
         app.buttons["session.done"].tap()
         XCTAssertTrue(app.buttons["start.set.0"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["history.row.0"].exists)
-        XCTAssertFalse(app.staticTexts["Historia"].exists)
     }
 
     @MainActor

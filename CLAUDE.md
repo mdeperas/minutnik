@@ -1,7 +1,7 @@
 # Minutnik
 
 Apka iOS (SwiftUI, iOS 17+): odtwarzacz kroków ćwiczeń (zestaw → grupy → fazy z czasami), pierwszy zestaw PRM;
-dźwięk w tle przez background audio. Stan: lista zestawów → ekran odtwarzacza (grupa, faza, instrukcje, haptyka), sygnały w tle, historia sesji lokalnie (`historia.json` w Application Support) z eksportem JSON. Rozpoznanie: `docs/research/`.
+dźwięk w tle przez background audio. Stan: lista zestawów → ekran odtwarzacza (grupa, faza, instrukcje, haptyka), sygnały w tle. Apka nie zapisuje historii sesji (start kasuje stary `historia.json`, PWA klucz `minutnik.historia`). Rozpoznanie: `docs/research/`.
 Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
 
 ## Środowisko
@@ -51,19 +51,18 @@ Wzorzec projektu: apka Thread Cam (tam nic nie zmieniamy).
 - Standardy jak w apce: bez komentarzy, logika bez DOM w czystych modułach z testem Vitest (`src/*.test.ts`), widok cienki;
   granice (zegar, dźwięk, wake lock, storage) wchodzą jednym punktem, podróbki e2e przez ten punkt, w widoku bez `if e2e`.
   Każdy nowy test raz celowo psujemy.
-- Historia: `web/src/historia.ts` (format zgodny z `historia.json` apki, eksport `minutnik-historia.json`; nieczytelny zapis zostaje nietknięty).
 - Sesja: `Odtwarzacz` (`web/src/odtwarzacz.ts`, port `SessionPlayer`, reguły w `docs/odtwarzacz.md`, czas w ms z zewnątrz) i `wygladFazy` (`web/src/wyglad.ts`, port `PhaseLook`).
   Testy logiki na własnych małych zestawach, nie na treści PRM (PWA dostanie inny wariant tekstów).
 - PWA offline: `vite.config.ts` po buildzie dopisuje `dist/sw.js` (`src/precache.ts`: lista plików builda, cache `minutnik-<wersja>-<skrót listy plików>`, wersja = `git rev-parse --short HEAD` albo `MINUTNIK_WERSJA`).
   Nowy SW przejmuje stronę od razu (`skipWaiting` + `clients.claim`), a `Aktualizacja` (`src/aktualizacja.ts`) przeładowuje ją tylko poza sesją. Stary cache znika od razu, więc bundle zostaje jednym plikiem JS/CSS bez leniwych chunków.
-  Ikony: źródło `web/ikona.svg`, PNG w `web/public/` z `bin/generuj-ikony` (render WebKitem Playwrighta). Klucz `minutnik.historia` i ścieżka `/minutnik/` bez zmian, bo inaczej iPhone zgubi historię.
+  Ikony: źródło `web/ikona.svg`, PNG w `web/public/` z `bin/generuj-ikony` (render WebKitem Playwrighta). Ścieżka `/minutnik/` bez zmian.
 - Wygląd PWA: dwie palety, „Noc” (domyślna, indygo z gwiazdami jak niebo w liga-braci) i „Świt” (brzoskwinia → lawenda, słońce, chmury); wybór „Wygląd: Noc / Świt” na starcie,
   zapamiętany w `localStorage` `minutnik.wyglad` (`magazynWygladu`; skrypt w `<head>` `index.html` ustawia `data-paleta` przed pierwszą klatką). Kolory etapów, tekstu, kart i przycisków żyją tylko w `:root` / `:root[data-paleta='swit']` w `styl.css`
   (hexy jak w apce iOS); kontrast napisów ≥ 4,5:1 na niebie i kartach sprawdza `src/kontrast.test.ts` (czyta `styl.css`). Etap → kolor/obrys/ćwiartka: `wygladEtapu` (`wyglad.ts`):
   wdech lawendowy, oba „Trzymaj” złote z obrysem pola, wydech miętowy (też rozluźnienie bez oddechu: przed Startem, podgląd), napinanie turkusowe (ryciny bez zmian); `.sesja[data-kolor]` + `@property --kolor` przenika 1,2 s.
   Niebo (`.niebo` w `index.html`) rusza tylko `opacity`/`transform`; reduced-motion = gwiazdy i chmury stoją; ukryta karta = `data-uspione` pauzuje animacje. Ekran ładowania `.ladowanie` (gwiazdozbiór) znika po pierwszym renderze `main.ts`.
   Zrzuty etapów obu palet: `MINUTNIK_ZRZUTY_WYGLADU=<katalog> npx playwright test e2e/wyglad.spec.ts`.
-- Granice PWA: `srodowisko.ts` (zegar, data, klatka, reduced-motion, widoczność, tryb standalone, rejestracja service workera, Web Audio, Wake Lock, historia w `localStorage` pod `minutnik.historia`, udostępnianie pliku). Podróbki e2e: `window.__minutnikPodrobki` ustawiane tylko przez `page.addInitScript` (`web/e2e/podrobki.ts`: tempo zegara, nagrywanie sygnałów i Wake Lock; `podrobUdostepnianie` podmienia `navigator.share`); adres strony niczego nie przełącza.
+- Granice PWA: `srodowisko.ts` (zegar, klatka, reduced-motion, widoczność, tryb standalone, rejestracja service workera, Web Audio, Wake Lock, ustawienia w `localStorage`, kasowanie starej historii). Podróbki e2e: `window.__minutnikPodrobki` ustawiane tylko przez `page.addInitScript` (`web/e2e/podrobki.ts`: tempo zegara, nagrywanie sygnałów i Wake Lock); adres strony niczego nie przełącza.
 
 ## Odnowienie podpisu co 7 dni
 
@@ -130,15 +129,14 @@ Jedna lista do zbiorczej próby, po kolei; przy każdym punkcie odpisz ✅/❌. 
     „Zostało” liczy od miejsca przerwania, sygnały wracają w rytmie;
   - e) słuchawki w trakcie sesji, potem wyjęcie → pauza bez samoczynnego wznowienia; „Wznów” → sygnały wracają;
   - f) „Pauza”, potem blokada ekranu na dłużej niż faza → cisza, żadnego sygnału ani banera; „Wznów” → sygnały
-    i banery wracają od bieżącej fazy; „Przerwij” → żadnych kolejnych banerów.
+    i banery wracają od bieżącej fazy; „Przerwij” → żadnych kolejnych banerów. Z muzyką: po „Pauza” muzyka cichnie i staje,
+    „Wznów” → muzyka i sygnały wracają; 30 min pauzy z zablokowanym ekranem → bateria jak w spoczynku;
+  - g) „Start”, zaraz potem zabij apkę z przełącznika i otwórz ją ponownie → przez kolejne minuty żadnego baneru z tej sesji.
 - M3 Odtwarzacz: przy każdej nowej fazie (też po przesunięciu do innej grupy) podwójne stuknięcie wibracji, w rozluźnieniu stuknięcie co 4 s,
   przy 3-2-1 mocne stuknięcia, na końcu sesji trzy; wszystko przy grających sygnałach (Core Haptics `playsHapticsOnly`);
   w sesji nie ma „Wróć”, gest od lewej krawędzi nic nie robi; „Pauza” → „Przerwij” → „Wróć do listy” wraca do listy;
   w rozluźnieniu duży pierścień oddechu (Wdech/Trzymaj/Wydech/Trzymaj, 4-3-2-1), pod nim mały licznik fazy;
   instrukcje fazy czytelne bez przewijania przy domyślnej czcionce.
-- M4 Historia: po sesji do końca i drugiej przerwanej na liście sekcja „Historia”: najnowsza na górze,
-  „Ukończona · N min” i „Przerwana po K z N faz”; po zabiciu apki i ponownym starcie wpisy są dalej;
-  „Eksportuj” → arkusz udostępniania z `minutnik-historia.json` → zapis w Plikach, plik ma oba wpisy.
 - M5 Wygląd: lista, „O ćwiczeniu” i sesja na gwiezdnym tle „Noc” (indygo, smugi z górnych rogów, rzadkie gwiazdy, kilkanaście
   łagodnie migoczących — bez błysków); w sesji pierścień od góry ubywa zgodnie z zegarem, przy napinaniu turkusowy (cyfry i „NAPINANIE”),
   przy rozluźnieniu miętowy; pierścień płynnie się kurczy przy napinaniu i rośnie przy rozluźnieniu, a z Reduce Motion stoi (ubywa tylko obwód).
@@ -173,8 +171,6 @@ Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie 
 - W3 Ekran nie gaśnie: PRM → „Start”, telefon odłożony na 2 min → ekran świeci, sesja idzie (auto-blokada np. 30 s).
 - W4 Sygnały: ton przy każdej nowej fazie, na końcu sesji sygnał końca; przełącznik wyciszenia włączony → zapisz, czy słychać (Web Audio może milknąć).
 - W5 Nadrabianie: w sesji wyjście do innej apki na ~3 fazy i powrót → licznik we właściwej fazie, **jeden** sygnał; w tle cisza, bez powiadomień.
-- W6 Historia/eksport: sesja do końca i druga przerwana → „Ukończona · N min” i „Przerwana po K z N faz”, najnowsza na górze;
-  po zamknięciu apki z przełącznika wpisy są dalej; „Eksportuj” → arkusz z `minutnik-historia.json` → zapis w Plikach, oba wpisy.
 - W7 Offline: tryb samolotowy, zamknięcie i start z ikony → lista i sesja działają.
 - W9 Muzyka: „Muzyka: Synthwave” → „Start” → muzyka gra (ekran włączony) pod sygnałami; „Pauza” wycisza płynnie; przycisk z nutą wycisza (nuta przekreślona);
   po pierwszym odtworzeniu tryb samolotowy → ta sama ścieżka dalej gra.
@@ -190,4 +186,4 @@ Po `bin/publikuj` i zielonym przebiegu, Safari na iPhonie; przy każdym punkcie 
   zegar i bateria na pasku stanu czytelne (ciemniejszy pas u góry). Ustawienia → Dostępność → Ruch → Ogranicz ruch: gwiazdy i chmury stoją, kółko nie rośnie, kolory dalej przenikają.
   Sesja 15 min z włączonym ekranem → telefon nie grzeje się wyraźnie bardziej niż przed zmianą (zapisz % baterii przed i po).
 - W8 Aktualizacja: po nowym `bin/publikuj` start z ikony → po chwili nowa wersja na liście bez ręcznego odświeżania;
-  publikacja w trakcie sesji → sesja nie przeładowuje się, nowa wersja dopiero po jej końcu; historia zostaje.
+  publikacja w trakcie sesji → sesja nie przeładowuje się, nowa wersja dopiero po jej końcu; wybrany wygląd i muzyka zostają.

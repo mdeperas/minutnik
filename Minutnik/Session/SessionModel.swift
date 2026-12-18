@@ -13,19 +13,17 @@ final class SessionModel {
     private let clock: SessionClock
     private let signals: SignalPlayer
     private let notifier: PhaseNotifier
-    private let history: SessionHistory
     private let haptics: HapticPlayer
     private var lastBeat: HapticBeat?
     private let figures: FigureCatalog?
     private var pausedByInterruption = false
-    private var startedAt: Date?
     private var lastStep: Int?
     private let music: MusicPlayer?
     let musicTrack: MusicTrack
     private(set) var musicMuted = false
     private var musicVolume: Float = 0
 
-    init(set: ExerciseSet, clock: SessionClock, signals: SignalPlayer, notifier: PhaseNotifier, audioEvents: AudioSessionEvents, history: SessionHistory, haptics: HapticPlayer, figures: FigureCatalog? = nil,
+    init(set: ExerciseSet, clock: SessionClock, signals: SignalPlayer, notifier: PhaseNotifier, audioEvents: AudioSessionEvents, haptics: HapticPlayer, figures: FigureCatalog? = nil,
          music: MusicPlayer? = nil, musicTrack: MusicTrack = .none) {
         self.music = music
         self.musicTrack = musicTrack
@@ -35,7 +33,6 @@ final class SessionModel {
         self.clock = clock
         self.signals = signals
         self.notifier = notifier
-        self.history = history
         self.haptics = haptics
         self.figures = figures
         self.now = clock.now
@@ -119,7 +116,11 @@ final class SessionModel {
         let target = musicTrack.volume(muted: musicMuted, state: player.state)
         guard target != musicVolume, let music else { return }
         musicVolume = target
-        music.fade(to: target, over: MusicTrack.fadeSeconds)
+        if target == 0 {
+            music.pause()
+        } else {
+            music.fade(to: target, over: MusicTrack.fadeSeconds)
+        }
     }
 
     private func handle(_ event: AudioSessionEvent) {
@@ -127,10 +128,10 @@ final class SessionModel {
         switch event {
         case .interruptionBegan:
             guard Self.isRunning(player.state) else { return }
-            pause()
+            perform(audioTakenBySystem: true) { $0.pause(now: $1) }
             pausedByInterruption = true
         case .interruptionEnded(let shouldResume):
-            if pausedByInterruption, shouldResume { resume() }
+            if pausedByInterruption { shouldResume ? resume() : signals.endSession() }
             pausedByInterruption = false
         case .outputLost:
             pausedByInterruption = false
@@ -138,7 +139,7 @@ final class SessionModel {
         }
     }
 
-    private func perform(playsNow: Bool = false, replans: Bool = true, _ action: (inout SessionPlayer, Date) -> [PlayerEvent]) {
+    private func perform(playsNow: Bool = false, replans: Bool = true, audioTakenBySystem: Bool = false, _ action: (inout SessionPlayer, Date) -> [PlayerEvent]) {
         let before = player.state
         now = clock.now
         let events = action(&player, now)
@@ -149,7 +150,6 @@ final class SessionModel {
         switch player.state {
         case .running:
             let wasRunning = Self.isRunning(before)
-            if before == .ready { startedAt = now }
             if replans || !wasRunning {
                 signals.plan(signalNow(after: events, playsNow: playsNow) + upcomingSignals())
                 notifier.replace(with: alerts())
@@ -158,12 +158,13 @@ final class SessionModel {
             if !wasRunning { clock.startTicking { [weak self] in self?.tick() } }
         case .finished:
             if playsNow { signals.plan([ScheduledSignal(at: now, signal: .sessionFinished)]) }
-            endSession(phasesDone: player.phaseCount)
+            endSession()
         case .stopped:
             signals.cancelPlan()
-            endSession(phasesDone: player.phasesBefore(step: Self.step(of: before) ?? 0))
+            endSession()
         case .paused, .ready:
             signals.cancelPlan()
+            if !audioTakenBySystem { signals.endSession() }
             notifier.cancelAll()
             clock.stopTicking()
         }
@@ -178,12 +179,7 @@ final class SessionModel {
         if let cue = HapticBeat.cue(from: lastBeat, to: beat) { haptics.play(cue) }
     }
 
-    private func endSession(phasesDone: Int) {
-        if let startedAt {
-            history.append(SessionRecord(setName: setName, startedAt: startedAt, endedAt: now,
-                completed: player.state == .finished, phasesDone: phasesDone, phasesTotal: player.phaseCount))
-        }
-        startedAt = nil
+    private func endSession() {
         if musicTrack != .none {
             music?.stop()
             musicVolume = 0

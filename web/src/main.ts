@@ -2,7 +2,6 @@ import surowe from 'virtual:zestawy';
 import { dekodujKatalog } from './katalog';
 import { otworzSesje } from './ekranSesji';
 import { Aktualizacja } from './aktualizacja';
-import { Historia } from './historia';
 import { srodowiskoPrzegladarki } from './srodowisko';
 import { minutyZestawu } from './tekstSesji';
 import tekstOCwiczeniu from '../o-cwiczeniu-publiczne.json';
@@ -12,10 +11,10 @@ import { nazwySciezek, odczytajSciezke, sciezki } from './muzyka';
 import { nazwyPalet, odczytajPalete, palety, type Paleta } from './wyglad';
 
 const srodowisko = srodowiskoPrzegladarki(window.__minutnikPodrobki);
+srodowisko.usunStaraHistorie();
 const listaEkran = document.querySelector<HTMLElement>('#lista-ekran')!;
 const lista = document.querySelector<HTMLUListElement>('#zestawy')!;
 const sesja = document.querySelector<HTMLElement>('#sesja')!;
-const historia = new Historia(srodowisko.magazynHistorii);
 const czytanie = document.querySelector<HTMLElement>('#o-cwiczeniu')!;
 const otworzCzytanie = listaEkran.querySelector<HTMLButtonElement>('.o-cwiczeniu-otworz')!;
 
@@ -96,7 +95,7 @@ try {
 		przycisk.addEventListener('click', () => {
 			listaEkran.hidden = true;
 			aktualizacja.poczatekSesji();
-			otworzSesje(zestaw, sciezka, sesja, srodowisko, historia, () => {
+			otworzSesje(zestaw, sciezka, sesja, srodowisko, () => {
 				aktualizacja.koniecSesji();
 				listaEkran.hidden = false;
 				przycisk.focus();

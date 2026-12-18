@@ -1,6 +1,5 @@
-import { dataIso, wynikSesji, type Historia } from './historia';
 import type { Zestaw } from './katalog';
-import { Odtwarzacz, grupaZajawki, jestPodglad, krokiZestawu, liczbaFaz, type Zdarzenie } from './odtwarzacz';
+import { Odtwarzacz, grupaZajawki, jestPodglad, krokiZestawu, type Zdarzenie } from './odtwarzacz';
 import type { Srodowisko } from './srodowisko';
 import { odliczaniePomiedzy, sygnalPoZmianie, type Chwila } from './sygnaly';
 import { pierscienOddechu, type EtapOddechu } from './oddech';
@@ -15,7 +14,7 @@ import { podepnijKaruzele } from './gestKaruzeli';
 
 type Akcja = 'podglad' | 'rycina' | 'muzyka' | 'start' | 'pauza' | 'wznow' | 'poprzednie' | 'nastepne' | 'przerwij' | 'koniec' | 'wroc';
 
-export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement, srodowisko: Srodowisko, historia: Historia, zamknij: () => void): void {
+export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement, srodowisko: Srodowisko, zamknij: () => void): void {
 	const odtwarzacz = new Odtwarzacz(krokiZestawu(zestaw));
 	const el = <T extends Element>(selektor: string) => ekran.querySelector<T>(selektor)!;
 	const przycisk = (akcja: Akcja) => el<HTMLButtonElement>(`[data-akcja="${akcja}"]`);
@@ -41,7 +40,6 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 	let pokazanyKrok = -1;
 	let otwarta = true;
 	let ekranTrzymany = false;
-	let poczatek: Date | undefined;
 	let ostatniaChwila: Chwila | undefined;
 	const przelacznikMuzyki = el<HTMLButtonElement>('.muzyka-przelacz');
 	const plikMuzyki = plikSciezki(sciezka);
@@ -257,38 +255,13 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		}
 	};
 
-	const krokTeraz = () => {
-		const stan = odtwarzacz.stan;
-		return stan.rodzaj === 'trwa' || stan.rodzaj === 'pauza' ? stan.krok : 0;
-	};
-
-	const zapiszWpis = (zdarzenia: Zdarzenie[], krokPrzed: number) => {
-		const wynik = wynikSesji(zdarzenia, krokPrzed, odtwarzacz.kroki);
-		if (!wynik || !poczatek) return;
-		historia.dodaj({
-			setName: zestaw.nazwa,
-			startedAt: dataIso(poczatek),
-			endedAt: dataIso(srodowisko.data()),
-			completed: wynik.ukonczona,
-			phasesDone: wynik.fazy,
-			phasesTotal: liczbaFaz(odtwarzacz.kroki)
-		});
-		poczatek = undefined;
-	};
-
-	const poZdarzeniach = (zdarzenia: Zdarzenie[], krokPrzed: number) => {
-		zapiszWpis(zdarzenia, krokPrzed);
-		const sygnal = sygnalPoZmianie(zdarzenia, odtwarzacz.kroki);
+	const dzialaj = (ruch: (teraz: number) => Zdarzenie[]) => {
+		const sygnal = sygnalPoZmianie(ruch(srodowisko.teraz()), odtwarzacz.kroki);
 		if (sygnal) srodowisko.dzwiek.zagraj(sygnal);
 		const wibracja = wibracjaPoSygnale(sygnal);
 		if (wibracja) srodowisko.wibracje.wibruj(wibracja);
 		pilnujEkranu();
 		pilnujMuzyki();
-	};
-
-	const dzialaj = (ruch: (teraz: number) => Zdarzenie[]) => {
-		const krok = krokTeraz();
-		poZdarzeniach(ruch(srodowisko.teraz()), krok);
 	};
 
 	const chwilaTeraz = (): Chwila | undefined => {
@@ -350,7 +323,6 @@ export function otworzSesje(zestaw: Zestaw, sciezka: Sciezka, ekran: HTMLElement
 		start: () => {
 			srodowisko.dzwiek.odblokuj();
 			if (plikMuzyki) srodowisko.muzyka.graj(plikMuzyki);
-			poczatek = srodowisko.data();
 			dzialaj((t) => odtwarzacz.start(t));
 		},
 		pauza: () => dzialaj((t) => odtwarzacz.pauza(t)),

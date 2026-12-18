@@ -27,29 +27,38 @@ final class SessionModelIntegrationTests: XCTestCase {
     private var notifier: RecordingPhaseNotifier!
     private var audio: RecordingAudioEvents!
     private var model: SessionModel!
-    private var storage: InMemoryHistoryStorage!
-    private var history: SessionHistory!
     private var haptics: RecordingHapticPlayer!
+    private var music: RecordingMusicPlayer!
+    private var environment: AppEnvironment!
+    private var set: ExerciseSet!
+    private static let settingsSuite = "minutnik-tests"
 
     override func setUp() async throws {
         clock = ManualClock(now: t0)
         signals = RecordingSignalPlayer()
         notifier = RecordingPhaseNotifier()
         audio = RecordingAudioEvents()
-        storage = InMemoryHistoryStorage()
-        history = SessionHistory(storage: storage)
         haptics = RecordingHapticPlayer()
-        let set = ExerciseSet(name: "Test", groups: (1...3).map { group in
+        music = RecordingMusicPlayer()
+        let settings = UserDefaults(suiteName: Self.settingsSuite)!
+        settings.removePersistentDomain(forName: Self.settingsSuite)
+        set = ExerciseSet(name: "Test", groups: (1...3).map { group in
             ExerciseGroup(name: "Grupa \(group)", phases: [
                 ExercisePhase(name: "Napinanie \(group)", durationSeconds: 10, instructions: nil),
                 ExercisePhase(name: "Rozluźnij \(group)", durationSeconds: 50, instructions: nil),
             ])
         })
-        model = AppEnvironment(version: AppVersion(info: [:]), clock: clock, signals: signals, notifier: notifier,
-            audioEvents: audio, catalog: .failure(ExerciseCatalogError.missingFile), history: history, haptics: haptics,
+        environment = AppEnvironment(version: AppVersion(info: [:]), clock: clock, signals: signals, notifier: notifier,
+            audioEvents: audio, catalog: .failure(ExerciseCatalogError.missingFile), haptics: haptics,
             figures: try! FigureCatalog(json: Data(#"{"Grupa 1": {"napiecie": "g1-n.svg", "rozluznienie": "g1-r.svg"}}"#.utf8)),
-            music: RecordingMusicPlayer(), settings: UserDefaults(suiteName: "minutnik-tests")!
-        ).makeSession(set)
+            music: music, settings: settings
+        )
+        model = environment.makeSession(set)
+    }
+
+    private func useMusic(_ track: MusicTrack) {
+        environment.musicTrack = track
+        model = environment.makeSession(set)
     }
 
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -158,7 +167,71 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertEqual(phaseSignals, planned([(110, release), (160, .groupPreview), (165, tense), (175, release), (225, .groupPreview), (230, tense), (240, release), (290, .sessionFinished)]))
         XCTAssertEqual(notifier.pending.first?.at, at(110))
         XCTAssertTrue(clock.isTicking)
+        XCTAssertEqual(signals.endedCount, 1)
+    }
+
+    func testUserPauseReleasesAudioAndMusicAndResumeTakesThemBack() {
+        useMusic(.cosmos)
+        model.start()
+        let plans = signals.plans.count
+        model.pause()
+        XCTAssertEqual(signals.endedCount, 1)
+        XCTAssertEqual(music.calls, ["play kosmos", "fade \(MusicTrack.volume)", "pause"])
+        model.resume()
+        XCTAssertEqual(signals.plans.count, plans + 1)
+        XCTAssertEqual(music.calls.last, "fade \(MusicTrack.volume)")
+        XCTAssertEqual(signals.endedCount, 1)
+    }
+
+    func testMutedMusicIsPausedSoPausedSessionHoldsNoPlayingAudio() {
+        useMusic(.cosmos)
+        model.start()
+        model.toggleMusic()
+        XCTAssertEqual(music.calls.last, "pause")
+        model.pause()
+        model.toggleMusic()
+        XCTAssertEqual(music.calls.filter { $0 == "pause" }.count, 1)
+        XCTAssertEqual(signals.endedCount, 1)
+        model.resume()
+        XCTAssertEqual(music.calls.last, "fade \(MusicTrack.volume)")
+    }
+
+    func testInterruptionLeavesAudioSessionToSystemUntilItEndsWithoutResume() {
+        model.start()
+        audio.emit(.interruptionBegan)
+        XCTAssertEqual(model.player.state, .paused(step: 0, elapsed: 0))
         XCTAssertEqual(signals.endedCount, 0)
+        audio.emit(.interruptionEnded(shouldResume: false))
+        XCTAssertEqual(signals.endedCount, 1)
+    }
+
+    func testHeadphonesRemovedReleasesAudio() {
+        model.start()
+        audio.emit(.outputLost)
+        XCTAssertEqual(signals.endedCount, 1)
+    }
+
+    func testLaunchCancelsAlertsLeftByKilledSession() {
+        model.start()
+        XCTAssertFalse(notifier.pending.isEmpty)
+        let cancelsBefore = notifier.cancelCount
+        environment.cancelAlertsOfKilledSession()
+        XCTAssertEqual(notifier.pending, [])
+        XCTAssertEqual(notifier.cancelCount, cancelsBefore + 1)
+    }
+
+    func testLaunchRemovesLegacyHistoryFileAndToleratesItsAbsence() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("historia.json")
+        try Data("[]".utf8).write(to: file)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("inne.json"))
+        environment.legacyHistoryFile = file
+        environment.removeLegacyHistory()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        environment.removeLegacyHistory()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["inne.json"])
     }
 
     func testMoveFollowsCarouselBothWaysWithSignalNowAndStopsAtEnds() {
@@ -279,40 +352,6 @@ final class SessionModelIntegrationTests: XCTestCase {
         XCTAssertNil(model.currentFigureName)
     }
 
-    func testNaturalEndAddsCompletedRecordThatSurvivesRestart() {
-        clock.advance(by: 3)
-        model.start()
-        for _ in 0..<200 { clock.advance(by: 1) }
-        let expected = SessionRecord(setName: "Test", startedAt: at(3), endedAt: at(193), completed: true, phasesDone: 6, phasesTotal: 6)
-        XCTAssertEqual(history.records, [expected])
-        XCTAssertEqual(SessionHistory(storage: storage).records, [expected])
-    }
-
-    func testStopAddsInterruptedRecordOnceWithPhasesDone() {
-        model.start()
-        clock.advance(by: 20)
-        model.stop()
-        model.stop()
-        XCTAssertEqual(history.records, [
-            SessionRecord(setName: "Test", startedAt: t0, endedAt: at(20), completed: false, phasesDone: 1, phasesTotal: 6),
-        ])
-    }
-
-    func testLeavingWithoutStartAddsNoRecord() {
-        model.stop()
-        XCTAssertEqual(history.records, [])
-        XCTAssertNil(storage.data)
-    }
-
-    func testUnreadableHistoryFileIsNeverOverwritten() throws {
-        let unreadable = Data("nie json".utf8)
-        try storage.save(unreadable)
-        let history = SessionHistory(storage: storage)
-        history.append(SessionRecord(setName: "Test", startedAt: t0, endedAt: at(1), completed: true, phasesDone: 6, phasesTotal: 6))
-        XCTAssertEqual(storage.data, unreadable)
-        XCTAssertEqual(history.records.count, 1)
-    }
-
     private func reachPreviewOfGroup2() {
         model.start()
         clock.advance(by: 60)
@@ -388,12 +427,5 @@ final class SessionModelIntegrationTests: XCTestCase {
         model.goTo(group: 0)
         XCTAssertEqual(model.player.state, .running(step: 0, startedAt: at(3)))
         XCTAssertEqual(phaseSignals.first, ScheduledSignal(at: at(3), signal: tense))
-    }
-
-    func testStopDuringPreviewCountsOnlyFinishedPhases() {
-        reachPreviewOfGroup2()
-        model.stop()
-        XCTAssertEqual(history.records.map(\.phasesDone), [2])
-        XCTAssertEqual(history.records.map(\.phasesTotal), [6])
     }
 }

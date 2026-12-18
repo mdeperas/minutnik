@@ -8,6 +8,8 @@ struct MinutnikApp: App {
 
     init() {
         environment = AppEnvironment.current
+        environment.cancelAlertsOfKilledSession()
+        environment.removeLegacyHistory()
         _launching = State(initialValue: environment.launchSky > .zero)
     }
 

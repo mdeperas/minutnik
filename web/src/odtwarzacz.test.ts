@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Zestaw } from './katalog';
-import { Odtwarzacz, fazyPrzed, grupaZajawki, krokiZestawu, liczbaFaz, minioneFazy, odliczaPrzedKoncem, podgladMs, sygnalPoZdarzeniach, type Krok } from './odtwarzacz';
+import { Odtwarzacz, grupaZajawki, krokiZestawu, minioneFazy, odliczaPrzedKoncem, podgladMs, sygnalPoZdarzeniach, type Krok } from './odtwarzacz';
 
 const s = (sekundy: number) => sekundy * 1000;
 
@@ -250,11 +250,6 @@ describe('podgląd grupy i idzDo', () => {
 		o.start(0);
 		return o;
 	};
-
-	it('liczy tylko fazy, nie podglądy', () => {
-		expect(liczbaFaz(kroki)).toBe(3);
-		expect([0, 1, 2, 3, 4].map((k) => fazyPrzed(kroki, k))).toEqual([0, 1, 2, 2, 3]);
-	});
 
 	it('zajawka tylko w ostatniej fazie grupy przed podglądem, odliczanie nie przed podglądem', () => {
 		expect([0, 1, 2, 3].map((k) => grupaZajawki(kroki, k))).toEqual([undefined, 1, undefined, undefined]);

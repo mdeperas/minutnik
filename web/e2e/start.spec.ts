@@ -13,3 +13,16 @@ test('strona pokazuje Minutnik, duży zestaw i wersję z datą wydania', async (
 	}
 	await expect(page.locator('.wersja')).toHaveText(/^Wersja \S+ · (\d\d\.\d\d\.\d{4} \d\d:\d\d|dev)$/);
 });
+
+test('start kasuje starą historię sesji, a ustawienia zostają', async ({ page }) => {
+	await page.addInitScript(() => {
+		if (sessionStorage.getItem('zasiane')) return;
+		localStorage.setItem('minutnik.historia', '[{"setName":"PRM"}]');
+		localStorage.setItem('minutnik.wyglad', 'swit');
+		sessionStorage.setItem('zasiane', '1');
+	});
+	await page.goto('');
+	await expect(page.getByRole('heading', { name: 'Minutnik' })).toBeVisible();
+	expect(await page.evaluate(() => localStorage.getItem('minutnik.historia'))).toBeNull();
+	expect(await page.evaluate(() => localStorage.getItem('minutnik.wyglad'))).toBe('swit');
+});
